@@ -2,7 +2,7 @@ import { createStore, ledgerId, buildRules, CATEGORIAS } from "./store.js";
 
 const CFG = window.APP_CONFIG;
 const L = window.Logic;
-const APP_VERSION = "1.8.0";
+const APP_VERSION = "1.8.1";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -404,7 +404,8 @@ function celebrateMsg(t1, t2) {
 const CAT_G = { "Mercado": "🛒", "Restaurantes y domicilios": "🍽️", "Gasolina": "⛽", "Transporte": "🚕", "Vehículo": "🚗", "Servicios del hogar": "💡", "Arriendo / vivienda": "🏠", "Salud": "💊", "Educación": "🎓", "Hijos": "🧒", "Hogar": "🛋️", "Créditos y seguros": "📑", "Ropa y cuidado": "👕", "Entretenimiento": "🎬", "Suscripciones": "📺", "Tecnología y compras online": "📱", "Viajes": "✈️", "Mascotas": "🐾", "Regalos": "🎁", "Impuestos y bancos": "🏦", "Transferencias": "🔁", "Compra de dólares": "💲", "Tesorería (dinero de terceros)": "⚽", "Retiros en efectivo": "💵", "Otros": "🧾" };
 const CATS = Object.keys(CAT_G);
 const CAT_AHORRO = ["Compra de dólares", "Tesorería (dinero de terceros)"]; // no cuentan como gasto: son plata tuya en otro lado
-const tipoDe = (g) => g.tipo === "ingreso" ? "ingreso" : CAT_AHORRO.includes(g.categoria) ? "ahorro" : "gasto";
+const tipoDe = (g) => CAT_AHORRO.includes(g.categoria) ? "ahorro" : g.tipo === "ingreso" || g.sentido === "entra" ? "ingreso" : "gasto";
+const guardable = (g) => ({ ...g, tipo: tipoDe(g), ...(g.tipo === "ingreso" || g.sentido === "entra" ? { sentido: "entra" } : {}) });
 const REGLAS_BASE = [
   [/pexto|arq /, "Compra de dólares"],
   [/terpel|primax|texaco|esso|biomax|mobil|zeuss|petrobras|gulf|eds |estacion de servicio/, "Gasolina"],
@@ -518,12 +519,13 @@ function sheetImport(rows, nota = "") {
   if (rows.length > 120) return sheetImportGrande(rows, nota);
   const ids = new Set(S.gastos.map((g) => g.id));
   let items = rows.filter((r) => r.monto > 0 && r.fecha).map((r) => { const c = r.categoria && CATS.includes(r.categoria) ? { categoria: r.categoria, para: categorizar(r.comercio, r.subtipo).para } : categorizar(r.comercio, r.subtipo); const g = { ...r, ...(c.para ? { para: c.para } : {}), moneda: r.moneda || CFG.currencies[0], tipo: r.tipo === "ingreso" ? "ingreso" : "gasto", categoria: c.categoria, auto: c.categoria }; return g; });
-  conIdsUnicos(items).forEach((g) => (g.dup = ids.has(g.id)));
+  const byId = Object.fromEntries(S.gastos.map((g) => [g.id, g]));
+  conIdsUnicos(items).forEach((g) => { g.dup = ids.has(g.id); g.upd = g.dup && byId[g.id].categoria !== g.categoria; });
   const w = sheet(`<h2>Revisa los movimientos</h2>
-    <p class="muted small">${items.length} encontrados${items.filter((g) => g.dup).length ? ` · ${items.filter((g) => g.dup).length} ya estaban (desmarcados)` : ""}. ${nota} Corrige la categoría si hace falta: la app aprende para la próxima.</p>
+    <p class="muted small">${items.length} encontrados${items.filter((g) => g.upd).length ? ` · <b>${items.filter((g) => g.upd).length} se actualizan</b>` : ""}${items.filter((g) => g.dup && !g.upd).length ? ` · ${items.filter((g) => g.dup && !g.upd).length} ya estaban (desmarcados)` : ""}. ${nota} Corrige la categoría si hace falta: la app aprende para la próxima.</p>
     <form><div class="imp">${items.map((g, i) => `<div class="imp-it ${g.dup ? "dup" : ""}">
       ${g.pagoTarjeta ? `<small class="warn">💳 Pago de tarjeta: márcalo SOLO si fue la del colegio •${CFG.tarjetaColegio || "4274"}. Si fue tu tarjeta •8857 déjalo sin marcar (sus compras ya están).</small>` : ""}
-      <label class="chkline"><input type="checkbox" name="on" value="${i}" ${g.dup || g.pagoTarjeta ? "" : "checked"}><span class="grow"><b>${esc(g.comercio)}</b><small class="muted">${g.origen === "sms" ? `${g.hora ? esc(g.hora) + " · " : ""}` : fdate(g.fecha)}${g.tarjeta ? " · •" + esc(g.tarjeta) : ""}${g.dup ? " · ya registrado" : ""}</small></span><b class="${g.tipo === "ingreso" ? "pos" : ""}">${g.tipo === "ingreso" ? "+" : ""}${money(g.monto, g.moneda)}</b></label>
+      <label class="chkline"><input type="checkbox" name="on" value="${i}" ${(g.dup && !g.upd) || g.pagoTarjeta ? "" : "checked"}><span class="grow"><b>${esc(g.comercio)}</b><small class="muted">${g.origen === "sms" ? `${g.hora ? esc(g.hora) + " · " : ""}` : fdate(g.fecha)}${g.tarjeta ? " · •" + esc(g.tarjeta) : ""}${g.upd ? ` · <span class="warn">se actualiza a ${esc(g.categoria)}</span>` : g.dup ? " · ya registrado" : ""}</small></span><b class="${g.tipo === "ingreso" ? "pos" : ""}">${g.tipo === "ingreso" ? "+" : ""}${money(g.monto, g.moneda)}</b></label>
       ${g.origen === "sms" ? `<input type="date" class="fx" data-fi="${i}" value="${g.fecha}">` : ""}
       ${g.tipo === "ingreso" ? "" : `<select data-i="${i}">${CATS.map((c) => `<option ${c === g.categoria ? "selected" : ""}>${c}</option>`).join("")}</select>`}</div>`).join("")}</div>
     <button class="btn primary block">Guardar seleccionados</button></form>`,
@@ -535,7 +537,7 @@ function sheetImport(rows, nota = "") {
       if (!sel.length) throw new Error("No hay movimientos seleccionados");
       const nuevas = {};
       for (const g of sel) if (g.categoria !== g.auto) { const k = L.claveComercio(g.comercio); if (k) nuevas[k] = g.categoria; }
-      await store.setMany(["users", S.me.email, "gastos"], sel.map(({ dup, auto, ...g }) => ({ ...g, tipo: tipoDe(g) })));
+      await store.setMany(["users", S.me.email, "gastos"], sel.map(({ dup, upd, auto, ...g }) => guardable(g)));
       for (const [patron, categoria] of Object.entries(nuevas)) await saveRegla(patron, categoria);
       toast(`${sel.length} movimiento(s) guardados${Object.keys(nuevas).length ? ` · aprendí ${Object.keys(nuevas).length} regla(s) 🧠` : ""}`);
     });
@@ -544,19 +546,21 @@ function sheetImportGrande(rows, nota) {
   const ids = new Set(S.gastos.map((g) => g.id));
   const items = rows.filter((r) => r.monto > 0 && r.fecha).map((r) => { const c = r.categoria && CATS.includes(r.categoria) ? r.categoria : categorizar(r.comercio, r.subtipo).categoria; return { ...r, moneda: r.moneda || CFG.currencies[0], tipo: r.tipo === "ingreso" ? "ingreso" : "gasto", categoria: c }; });
   conIdsUnicos(items);
+  const byId = Object.fromEntries(S.gastos.map((g) => [g.id, g]));
+  const actualizar = items.filter((g) => ids.has(g.id) && byId[g.id].categoria !== g.categoria);
   const nuevos = items.filter((g) => !ids.has(g.id)), cur = CFG.currencies[0];
   const porCat = {}; nuevos.filter((g) => tipoDe(g) !== "ingreso").forEach((g) => (porCat[g.categoria] = (porCat[g.categoria] || 0) + g.monto));
   const fechas = nuevos.map((g) => g.fecha).sort();
   sheet(`<h2>Importar historial</h2>
-    <p class="muted small">${nota} ${items.length} movimientos · <b>${nuevos.length} nuevos</b>${items.length - nuevos.length ? ` · ${items.length - nuevos.length} ya estaban` : ""}${fechas.length ? ` · del ${fdate(fechas[0])} al ${fdate(fechas.at(-1))}` : ""}.</p>
+    <p class="muted small">${nota} ${items.length} movimientos · <b>${nuevos.length} nuevos</b>${actualizar.length ? ` · <b>${actualizar.length} se actualizan</b>` : ""}${items.length - nuevos.length - actualizar.length ? ` · ${items.length - nuevos.length - actualizar.length} ya estaban` : ""}${fechas.length ? ` · del ${fdate(fechas[0])} al ${fdate(fechas.at(-1))}` : ""}.</p>
     <div class="card list flat">${Object.entries(porCat).sort((a, b) => b[1] - a[1]).map(([c, v]) => `<div class="li"><span class="ic">${CAT_G[c] || "🧾"}</span><span class="grow"><b>${esc(c)}</b></span><b>${money(v, cur)}</b></div>`).join("")}
     <div class="li"><span class="ic">💰</span><span class="grow"><b>Ingresos</b></span><b class="pos">${money(nuevos.filter((g) => g.tipo === "ingreso").reduce((a, g) => a + g.monto, 0), cur)}</b></div></div>
     <p class="muted small">Después puedes corregir cualquier movimiento: la app aprende la regla y la aplica a los parecidos.</p>
-    <form><button class="btn primary block">Guardar ${nuevos.length} movimientos</button></form>`,
+    <form><button class="btn primary block">Guardar ${nuevos.length + actualizar.length} movimientos</button></form>`,
     async () => {
-      if (!nuevos.length) throw new Error("No hay movimientos nuevos");
-      await store.setMany(["users", S.me.email, "gastos"], nuevos.map((g) => ({ ...g, tipo: tipoDe(g) })));
-      toast(`${nuevos.length} movimientos importados ✅`);
+      if (!nuevos.length && !actualizar.length) throw new Error("No hay movimientos nuevos ni cambios");
+      await store.setMany(["users", S.me.email, "gastos"], [...nuevos, ...actualizar].map(guardable));
+      toast(`${nuevos.length} nuevos · ${actualizar.length} actualizados ✅`);
     });
 }
 async function saveRegla(patron, categoria, para) {

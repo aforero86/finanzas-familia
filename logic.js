@@ -247,7 +247,7 @@
     for (const x of act) { const k = x.comercio || "—"; (com[k] = com[k] || { comercio: k, categoria: x.categoria, veces: 0, total: 0 }); com[k].veces++; com[k].total = round(com[k].total + x.monto); }
     const ant = sum(del(prev[0]));
     const ingresos = round(gastos.filter((x) => x.tipo === "ingreso" && (x.fecha || "").slice(0, 7) === mes).reduce((s, x) => s + x.monto, 0));
-    const ahorro = round(gastos.filter((x) => x.tipo === "ahorro" && (x.fecha || "").slice(0, 7) === mes).reduce((s, x) => s + x.monto, 0));
+    const ahorro = round(gastos.filter((x) => x.tipo === "ahorro" && x.sentido !== "entra" && (x.fecha || "").slice(0, 7) === mes).reduce((s, x) => s + x.monto, 0));
     return { ahorro, total: sum(act), anterior: ant, variacion: ant ? round((sum(act) - ant) / ant * 100) : null, n: act.length, categorias, comercios: Object.values(com).sort((a, b) => b.total - a.total).slice(0, 8), ingresos,
       serie: [...prevMonths(mes, 5).reverse(), mes].map((m) => ({ mes: m, total: sum(del(m, true)) })) };
   }
