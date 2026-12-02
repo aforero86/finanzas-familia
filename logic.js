@@ -190,9 +190,29 @@
   }
   // Ocultar números largos (tarjetas/cuentas): deja solo los últimos 4
   const enmascarar = (s) => String(s || "").replace(/\b(?:\d[ -]?){11,18}\d\b|\d{6,}/g, (x) => "****" + x.replace(/\D/g, "").slice(-4));
-  function parseSMS(txt, hoy) {
+  // Formato real de Davivienda (2026): "DAVIVIENDA: Compra . Aprobado(a), $47,900, Tarjeta *8857, Hora 09:17,Lugar DLO*GOOGLE YouTubePrem."
+  //                                     "DAVIVIENDA   Descuento   en Internet, $220,000,Cta de Ahorros *1352,Hora 17:52,Lugar C07518(DESC)."
+  const DAVI_NOMBRES = [[/^en internet/i, "Pago por internet (PSE)"], [/^compra\s+en establecimiento/i, "Compra con tarjeta débito"], [/debito a solicitud de terceros/i, "Débito automático (terceros)"],
+    [/transferencia de fondos a daviplata/i, "Transferencia a Daviplata"], [/transferencia a una llave/i, "Transferencia a llave (Bre-B)"], [/compra con llave/i, "Compra con llave (Bre-B)"], [/pago otros servicios/i, "Pago de servicios"], [/^pago servicio/i, "Pago de servicio"], [/pago tarjeta de credito/i, "Pago tarjeta de crédito"]];
+  function parseDavivienda(t, hoy, fecha) {
+    if (!/davivienda/i.test(t) || !/\$\s?[\d]/.test(t)) return null;
+    const monto = parseMonto((t.match(/\$\s?([\d][\d.,]*\d)/) || [])[1]); if (!monto) return null;
+    const tarjeta = (t.match(/(?:Tarjeta|Cta\.? de Ahorros|Cta\.? Corriente|Cuenta)[^*\d]{0,6}\*(\d{4})/i) || [])[1] || "";
+    const hora = (t.match(/Hora\s*(\d{1,2}:\d{2})/i) || [])[1] || "";
+    let lugar = ((t.match(/Lugar\s+(.+?)\s*\.?\s*$/i) || [])[1] || "").replace(/\s+/g, " ").trim();
+    if (/^C\d+\s*\(DESC\)$/i.test(lugar)) lugar = "";
+    let concepto = t.replace(/^\s*davivienda\s*[:.]?\s*/i, "").split(/,?\s*\$/)[0].replace(/\bDescuento\b|Aprobado\(a\)|[.,:]/gi, " ").replace(/\s+/g, " ").trim();
+    for (const [re, n] of DAVI_NOMBRES) if (re.test(concepto)) { concepto = n; break; }
+    const low = concepto.toLowerCase();
+    const ingreso = /abono|recib|consignaci|ingreso|deposito|devoluci|reintegro/.test(low);
+    const subtipo = /pago tarjeta de cr/.test(low) ? "interno" : /retiro/.test(low) ? "retiro" : /transfer/.test(low) ? "transferencia" : ingreso ? "ingreso" : /pago/.test(low) ? "pago" : "compra";
+    const comercio = lugar && lugar.toLowerCase() !== "didi" ? lugar : lugar ? "DiDi Rides" : concepto || "Movimiento";
+    return { fecha: fecha || hoy, hora, monto: round(monto), comercio: enmascarar(comercio), tarjeta, tipo: ingreso ? "ingreso" : "gasto", subtipo, texto: enmascarar(t).slice(0, 300) };
+  }
+  function parseSMS(txt, hoy, fecha) {
     const t = String(txt || "").replace(/\s+/g, " ").trim();
     if (!t) return null;
+    const dv = parseDavivienda(t, hoy, fecha); if (dv) return dv;
     const mm = t.match(/(?:\$|COP|USD|valor(?: de)?|por)\s*\$?\s*([\d][\d.,]*)/i);
     if (!mm) return null;
     const monto = parseMonto(mm[1]); if (!monto) return null;
@@ -208,7 +228,8 @@
   }
   // separa varios SMS pegados juntos
   function splitSMS(txt) {
-    return String(txt || "").split(/\n\s*\n|(?=Davivienda[: ])|(?=DAVIVIENDA[: ])/).map((s) => s.trim()).filter((s) => s.length > 10);
+    const out = String(txt || "").split(/\r?\n|,?\s*(?=DAVIVIENDA[\s:.])/i).map((s) => s.trim().replace(/^,\s*/, "")).filter((s) => s.length > 10 && /\$\s?\d/.test(s));
+    return [...new Set(out)]; // el mismo SMS pegado dos veces cuenta una vez
   }
   // Clave de comercio para reglas ("TERPEL CALLE 80 BOG 1234" → "terpel calle")
   const claveComercio = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\*+\d*|\d+/g, " ").replace(/[^a-z& ]/g, " ").replace(/\s+/g, " ").trim().split(" ").filter((w) => w.length > 1).slice(0, 2).join(" ");

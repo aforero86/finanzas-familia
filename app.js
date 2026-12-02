@@ -2,7 +2,7 @@ import { createStore, ledgerId, buildRules, CATEGORIAS } from "./store.js";
 
 const CFG = window.APP_CONFIG;
 const L = window.Logic;
-const APP_VERSION = "1.7.1";
+const APP_VERSION = "1.7.2";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -406,7 +406,7 @@ const CATS = Object.keys(CAT_G);
 const REGLAS_BASE = [
   [/terpel|primax|texaco|esso|biomax|mobil|zeuss|petrobras|gulf|eds |estacion de servicio/, "Gasolina"],
   [/exito|carulla|d1|ara |jeronimo|olimpica|jumbo|metro |makro|pricesmart|surtimax|colsubsidio|euro supermercado|mercado|fruver/, "Mercado"],
-  [/rappi|ifood|didi food|restaurante|crepes|frisby|kfc|mcdonald|burger|el corral|juan valdez|starbucks|tostao|pizza|sushi|panaderia/, "Restaurantes y domicilios"],
+  [/rappi|ifood|didi.{0,4}food|restaurante|crepes|frisby|kfc|mcdonald|burger|el corral|juan valdez|starbucks|tostao|pizza|sushi|panaderia/, "Restaurantes y domicilios"],
   [/uber|didi|cabify|indriver|taxi|transmilenio|tullave|peaje|parqueadero|park/, "Transporte"],
   [/netflix|spotify|disney|hbo|max |prime video|youtube|apple\.com|icloud|google|microsoft|chatgpt|openai|anthropic|claude/, "Suscripciones"],
   [/claro|movistar|tigo|etb|wom|enel|codensa|vanti|gas natural|acueducto|eaab|epm|aseo/, "Servicios del hogar"],
@@ -417,7 +417,8 @@ const REGLAS_BASE = [
   [/avianca|latam|wingo|jetsmart|booking|airbnb|hotel|despegar/, "Viajes"],
   [/ktronix|alkosto|mac center|ishop|samsung|amazon|aliexpress|mercadolibre/, "Tecnología y compras online"],
   [/homecenter|easy |ferreteria/, "Hogar"],
-  [/sufi|finesa|credimapfre|banco caja social|credito/, "Créditos y seguros"],
+  [/sufi|finesa|credimapfre|banco caja social|credito|debito automatico \(terceros\)/, "Créditos y seguros"],
+  [/^pago de servicios? /, "Servicios del hogar"],
   [/cuota de manejo|comision|gmf|4x1000|iva |impuesto|dian/, "Impuestos y bancos"],
   [/veterinari|pet|laika|agrocampo/, "Mascotas"],
 ];
@@ -431,7 +432,7 @@ function categorizar(comercio, subtipo) {
   return { categoria: "Otros" };
 }
 const conIdsUnicos = (arr) => { const n = {}; for (const g of arr) { const b = gastoId(g); n[b] = (n[b] || 0) + 1; g.id = n[b] > 1 ? `${b}-${n[b]}` : b; } return arr; };
-const gastoId = (g) => { let h = 0; for (const ch of `${g.fecha}|${Math.round(g.monto)}|${L.claveComercio(g.comercio)}|${g.tarjeta || ""}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return "g" + g.fecha.replace(/-/g, "") + h.toString(36); };
+const gastoId = (g) => { let h = 0; for (const ch of `${g.fecha}|${Math.round(g.monto)}|${L.claveComercio(g.comercio)}|${g.tarjeta || ""}${g.hora ? "|" + g.hora : ""}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return "g" + g.fecha.replace(/-/g, "") + h.toString(36); };
 let gastoMes = null;
 
 function viewGastos() {
@@ -466,23 +467,26 @@ const segGM = (on) => `<div class="seg2"><a href="#/gastos" class="${on === "gas
 
 function sheetSMS(prefill = "") {
   const w = sheet(`<h2>📩 Cargar desde SMS</h2><p class="muted small">Copia uno o varios mensajes de Davivienda y pégalos aquí (puedes pegar varios seguidos).</p>
-    <form><textarea name="t" class="msg" placeholder="Davivienda: Compra por $85.400 en TERPEL…">${esc(prefill)}</textarea>
+    <form><textarea name="t" class="msg" placeholder="DAVIVIENDA: Compra . Aprobado(a), $47,900, Tarjeta *8857, Hora 09:17,Lugar …">${esc(prefill)}</textarea>
+    <label>Fecha de estos mensajes <small class="muted" style="display:inline">(el SMS no trae la fecha; luego puedes cambiarla una por una)</small><input name="fecha" type="date" value="${today()}"></label>
     <button class="btn primary block">Leer mensajes</button></form>`,
-    async (v) => { setTimeout(() => leerSMS(v.t), 0); });
+    async (v) => { setTimeout(() => leerSMS(v.t, v.fecha), 0); });
   if (prefill) setTimeout(() => w.querySelector("form").requestSubmit(), 50);
 }
-async function leerSMS(txt) {
+async function leerSMS(txt, fecha) {
   const msgs = L.splitSMS(txt), hoy = today();
-  let rows = msgs.map((m) => L.parseSMS(m, hoy)).filter(Boolean);
+  let rows = msgs.map((m) => L.parseSMS(m, hoy, fecha)).filter(Boolean);
   const fallidos = msgs.length - rows.length;
+  const internos = rows.filter((r) => r.subtipo === "interno").length;
+  rows = rows.filter((r) => r.subtipo !== "interno");
   if (!rows.length || fallidos) {
     try {
       const r = await store.aiJSON(`Extrae los movimientos bancarios de estos SMS de un banco colombiano. Devuelve SOLO un JSON: {"movimientos":[{"fecha":"AAAA-MM-DD","monto":number,"comercio":string,"tarjeta":"últimos 4 dígitos o vacío","tipo":"gasto"|"ingreso","subtipo":"compra"|"pago"|"retiro"|"transferencia"|"ingreso"}]}. En Colombia el punto separa miles. Hoy es ${hoy}.\nSMS:\n${msgs.map(L.enmascarar).join("\n---\n")}`);
       if (r.movimientos?.length) rows = r.movimientos.map((x) => ({ ...x, comercio: L.enmascarar(x.comercio), monto: L.parseMonto(x.monto) }));
     } catch {}
   }
-  if (!rows.length) return toast("No encontré movimientos en el texto. Revisa que tenga el valor ($).");
-  sheetImport(rows.map((r) => ({ ...r, origen: "sms" })), fallidos && rows.length < msgs.length ? `${fallidos} mensaje(s) no se pudieron leer.` : "");
+  if (!rows.length) return toast(internos ? "Solo había pagos de tarjeta: no se registran para no contar doble." : "No encontré movimientos en el texto. Revisa que tenga el valor ($).");
+  sheetImport(rows.map((r) => ({ ...r, origen: "sms" })), [fallidos && rows.length < msgs.length ? `${fallidos} mensaje(s) no se pudieron leer.` : "", internos ? `${internos} pago(s) de tu tarjeta omitido(s) para no contar doble.` : ""].join(" "));
 }
 
 function sheetImport(rows, nota = "") {
@@ -493,11 +497,14 @@ function sheetImport(rows, nota = "") {
   const w = sheet(`<h2>Revisa los movimientos</h2>
     <p class="muted small">${items.length} encontrados${items.filter((g) => g.dup).length ? ` · ${items.filter((g) => g.dup).length} ya estaban (desmarcados)` : ""}. ${nota} Corrige la categoría si hace falta: la app aprende para la próxima.</p>
     <form><div class="imp">${items.map((g, i) => `<div class="imp-it ${g.dup ? "dup" : ""}">
-      <label class="chkline"><input type="checkbox" name="on" value="${i}" ${g.dup ? "" : "checked"}><span class="grow"><b>${esc(g.comercio)}</b><small class="muted">${fdate(g.fecha)}${g.tarjeta ? " · •" + esc(g.tarjeta) : ""}${g.dup ? " · ya registrado" : ""}</small></span><b class="${g.tipo === "ingreso" ? "pos" : ""}">${g.tipo === "ingreso" ? "+" : ""}${money(g.monto, g.moneda)}</b></label>
+      <label class="chkline"><input type="checkbox" name="on" value="${i}" ${g.dup ? "" : "checked"}><span class="grow"><b>${esc(g.comercio)}</b><small class="muted">${g.origen === "sms" ? `${g.hora ? esc(g.hora) + " · " : ""}` : fdate(g.fecha)}${g.tarjeta ? " · •" + esc(g.tarjeta) : ""}${g.dup ? " · ya registrado" : ""}</small></span><b class="${g.tipo === "ingreso" ? "pos" : ""}">${g.tipo === "ingreso" ? "+" : ""}${money(g.monto, g.moneda)}</b></label>
+      ${g.origen === "sms" ? `<input type="date" class="fx" data-fi="${i}" value="${g.fecha}">` : ""}
       ${g.tipo === "ingreso" ? "" : `<select data-i="${i}">${CATS.map((c) => `<option ${c === g.categoria ? "selected" : ""}>${c}</option>`).join("")}</select>`}</div>`).join("")}</div>
     <button class="btn primary block">Guardar seleccionados</button></form>`,
     async (v, f) => {
       f.querySelectorAll("select[data-i]").forEach((s) => (items[+s.dataset.i].categoria = s.value));
+      f.querySelectorAll("input[data-fi]").forEach((x) => { const g = items[+x.dataset.fi]; if (x.value && x.value !== g.fecha) { g.fecha = x.value; } });
+      conIdsUnicos(items);
       const sel = [...f.querySelectorAll("input[name=on]:checked")].map((x) => items[+x.value]);
       if (!sel.length) throw new Error("No hay movimientos seleccionados");
       const nuevas = {};
