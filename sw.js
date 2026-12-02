@@ -1,6 +1,6 @@
 // Service worker: permite instalar la app y abrirla sin señal.
 // Estrategia "red primero": si hay internet siempre carga la última versión (actualizar = subir archivos nuevos).
-const CACHE = "ff-v1.6";
+const CACHE = "ff-v1.7";
 const FILES = ["./", "index.html", "styles.css", "app.js", "store.js", "logic.js", "config.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/icon.svg"];
 
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).catch(() => {})); self.skipWaiting(); });

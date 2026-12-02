@@ -132,7 +132,105 @@
       ticket: actual.length ? round(totalMes / actual.length) : 0, categorias, frecuentes, topGasto, precios, serie };
   }
 
-  const api = { marketStats, prevMonths, debtStatus, netBalance, planSettlement, fifo, kidBalances, round, signo, EPS };
+
+  // ---------- Valores que cambian en el tiempo (arriendo, etc.) ----------
+  // cambios: [{desde:"AAAA-MM", monto}] → valor vigente para la fecha dada
+  function valorEn(base, cambios, fecha) {
+    const m = (fecha || "").slice(0, 7);
+    let v = base;
+    for (const c of [...(cambios || [])].sort((a, b) => a.desde.localeCompare(b.desde))) if (c.desde.slice(0, 7) <= m) v = c.monto;
+    return v;
+  }
+  const mesesEntre = (a, b) => { const [y1, m1] = a.slice(0, 7).split("-").map(Number), [y2, m2] = b.slice(0, 7).split("-").map(Number); return (y2 - y1) * 12 + (m2 - m1); };
+
+  // ---------- Metas de ahorro ----------
+  // meta: {objetivo, fecha, inicio:"AAAA-MM-DD", base (ahorrado al crear), aportes:[{monto}]}
+  function metaPlan(meta, hoy) {
+    const ahorrado = round((meta.aportes || []).reduce((s, a) => s + a.monto, 0));
+    const falta = round(Math.max(0, meta.objetivo - ahorrado));
+    const meses = Math.max(1, mesesEntre(hoy, meta.fecha) + (meta.fecha.slice(0, 7) === hoy.slice(0, 7) ? 1 : 0));
+    const mensual = round(falta / meses);
+    const total = Math.max(1, mesesEntre(meta.inicio, meta.fecha));
+    const k = Math.min(total, Math.max(0, mesesEntre(meta.inicio, hoy)));
+    const base = meta.base || 0;
+    const esperado = round(base + (meta.objetivo - base) * k / total);
+    const dif = round(ahorrado - esperado);
+    const vencida = hoy > meta.fecha;
+    const estado = ahorrado >= meta.objetivo ? "lograda" : vencida ? "vencida" : dif >= -Math.max(1, meta.objetivo * 0.01) ? (dif > meta.objetivo * 0.02 ? "adelantada" : "aldia") : "atrasada";
+    return { ahorrado, falta, meses, mensual, esperado, dif, estado, pct: Math.min(100, Math.round(ahorrado / meta.objetivo * 100)) };
+  }
+  // ¿En qué mes llego ahorrando X al mes?
+  function metaConCuota(objetivo, ahorrado, cuota, hoy) {
+    if (cuota <= 0) return null;
+    const n = Math.ceil(Math.max(0, objetivo - ahorrado) / cuota);
+    const d = new Date(hoy.slice(0, 4), +hoy.slice(5, 7) - 1 + n, 1);
+    return { meses: n, mes: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}` };
+  }
+
+  // ---------- Lectura de montos y SMS bancarios ----------
+  function parseMonto(s) {
+    s = String(s || "").replace(/[^\d.,-]/g, "");
+    if (!s) return 0;
+    const lc = s.lastIndexOf(","), lp = s.lastIndexOf(".");
+    if (lc > -1 && lp > -1) { const dec = lc > lp ? "," : "."; s = s.replace(dec === "," ? /\./g : /,/g, "").replace(dec, "."); }
+    else if (lc > -1) s = /,\d{2}$/.test(s) && !/,\d{3}/.test(s.slice(0, -3)) && (s.match(/,/g) || []).length === 1 ? s.replace(",", ".") : s.replace(/,/g, "");
+    else if (lp > -1) s = /\.\d{2}$/.test(s) && (s.match(/\./g) || []).length === 1 && s.length - lp - 1 === 2 && s.slice(0, lp).length <= 3 ? s : s.replace(/\./g, "");
+    const n = parseFloat(s);
+    return isFinite(n) ? Math.abs(n) : 0;
+  }
+  const MESES = { ene: 1, feb: 2, mar: 3, abr: 4, may: 5, jun: 6, jul: 7, ago: 8, sep: 9, oct: 10, nov: 11, dic: 12 };
+  function parseFecha(txt, hoy) {
+    let m = txt.match(/(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/);
+    if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+    m = txt.match(/(\d{1,2})[\/-](\d{1,2})[\/-](\d{2,4})/);
+    if (m) { const y = m[3].length === 2 ? "20" + m[3] : m[3]; return `${y}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`; }
+    m = txt.toLowerCase().match(/(\d{1,2})\s*(?:de\s*)?(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)[a-z]*\.?\s*(?:de\s*)?(\d{4})?/);
+    if (m) return `${m[3] || hoy.slice(0, 4)}-${String(MESES[m[2]]).padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+    return hoy;
+  }
+  // Ocultar números largos (tarjetas/cuentas): deja solo los últimos 4
+  const enmascarar = (s) => String(s || "").replace(/\b(?:\d[ -]?){11,18}\d\b|\d{6,}/g, (x) => "****" + x.replace(/\D/g, "").slice(-4));
+  function parseSMS(txt, hoy) {
+    const t = String(txt || "").replace(/\s+/g, " ").trim();
+    if (!t) return null;
+    const mm = t.match(/(?:\$|COP|USD|valor(?: de)?|por)\s*\$?\s*([\d][\d.,]*)/i);
+    if (!mm) return null;
+    const monto = parseMonto(mm[1]); if (!monto) return null;
+    const low = t.toLowerCase();
+    const ingreso = /(abono|recib|consignaci|transferencia recibida|ingreso|reintegro|devoluci)/.test(low) && !/(pago|compra|retiro)/.test(low.slice(0, 40));
+    const tipo = /retiro/.test(low) ? "retiro" : /(pago|debito automatico|débito automático|domiciliado)/.test(low) ? "pago" : /transfer/.test(low) ? "transferencia" : ingreso ? "ingreso" : "compra";
+    let comercio = "";
+    const cm = t.match(/\b(?:en|a|en el comercio|establecimiento|comercio)\s+([A-Za-zÁÉÍÓÚÑáéíóúñ0-9&*.' -]{3,40}?)(?=\s+(?:el|con|por|desde|tarjeta|tarj|t\.|cuenta|cta|fecha|hora|a las|\d{1,2}[\/:-])|[.,;]|$)/i);
+    if (cm) comercio = cm[1].trim();
+    if (ingreso || /cuenta|cta/i.test(comercio)) { const am = low.match(/abono (?:de |por )?([a-záéíóúñ ]{3,25}?)(?= por| en| de \$|$)/); comercio = am ? am[1].trim().replace(/^./, (c) => c.toUpperCase()) : "Ingreso"; }
+    const tar = t.match(/(?:\*+|terminada en|termina en|final|tarj(?:eta)?\.?\s*(?:no\.?)?\s*\**)\s*(\d{4})\b/i);
+    return { fecha: parseFecha(t, hoy), monto: round(monto), comercio: enmascarar(comercio || (tipo === "retiro" ? "Retiro cajero" : "Movimiento")), tarjeta: tar ? tar[1] : "", tipo: ingreso ? "ingreso" : "gasto", subtipo: tipo, texto: enmascarar(t).slice(0, 300) };
+  }
+  // separa varios SMS pegados juntos
+  function splitSMS(txt) {
+    return String(txt || "").split(/\n\s*\n|(?=Davivienda[: ])|(?=DAVIVIENDA[: ])/).map((s) => s.trim()).filter((s) => s.length > 10);
+  }
+  // Clave de comercio para reglas ("TERPEL CALLE 80 BOG 1234" → "terpel calle")
+  const claveComercio = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\*+\d*|\d+/g, " ").replace(/[^a-z& ]/g, " ").replace(/\s+/g, " ").trim().split(" ").filter((w) => w.length > 1).slice(0, 2).join(" ");
+
+  // Estadísticas por categoría (gastos personales), comparando con promedio de 3 meses previos
+  function gastoStats(gastos, mes, corte = 31) {
+    const g = gastos.filter((x) => x.tipo !== "ingreso");
+    const del = (m, full) => g.filter((x) => (x.fecha || "").slice(0, 7) === m && (full || +x.fecha.slice(8, 10) <= corte));
+    const sum = (a) => round(a.reduce((s, x) => s + x.monto, 0));
+    const cat = (a) => { const o = {}; for (const x of a) o[x.categoria || "Otros"] = round((o[x.categoria || "Otros"] || 0) + x.monto); return o; };
+    const prev = prevMonths(mes, 3), act = del(mes), cats = cat(act), pc = prev.map((m) => cat(del(m)));
+    const con = prev.filter((m) => del(m).length).length || 1;
+    const categorias = Object.keys(Object.assign({}, cats, ...pc)).map((k) => { const p = round(pc.reduce((s, o) => s + (o[k] || 0), 0) / con); return { categoria: k, total: cats[k] || 0, promedio: p, variacion: p ? round(((cats[k] || 0) - p) / p * 100) : null }; }).filter((c) => c.total || c.promedio).sort((a, b) => b.total - a.total);
+    const com = {};
+    for (const x of act) { const k = x.comercio || "—"; (com[k] = com[k] || { comercio: k, categoria: x.categoria, veces: 0, total: 0 }); com[k].veces++; com[k].total = round(com[k].total + x.monto); }
+    const ant = sum(del(prev[0]));
+    const ingresos = round(gastos.filter((x) => x.tipo === "ingreso" && (x.fecha || "").slice(0, 7) === mes).reduce((s, x) => s + x.monto, 0));
+    return { total: sum(act), anterior: ant, variacion: ant ? round((sum(act) - ant) / ant * 100) : null, n: act.length, categorias, comercios: Object.values(com).sort((a, b) => b.total - a.total).slice(0, 8), ingresos,
+      serie: [...prevMonths(mes, 5).reverse(), mes].map((m) => ({ mes: m, total: sum(del(m, true)) })) };
+  }
+
+  const api = { valorEn, mesesEntre, metaPlan, metaConCuota, parseMonto, parseFecha, parseSMS, splitSMS, enmascarar, claveComercio, gastoStats, marketStats, prevMonths, debtStatus, netBalance, planSettlement, fifo, kidBalances, round, signo, EPS };
   if (typeof module !== "undefined") module.exports = api;
   else root.Logic = api;
 })(typeof window !== "undefined" ? window : globalThis);

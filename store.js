@@ -9,7 +9,7 @@ Devuelve SOLO un JSON válido, sin texto adicional, con esta forma:
 {"tienda": string, "fecha": "AAAA-MM-DD" o null, "total": number, "moneda": "COP" o "USD",
  "items": [{"descripcion": string (como aparece), "producto": string (nombre genérico corto en minúsculas y singular, ej. "huevos", "leche", "arroz", "pechuga de pollo", "papel higiénico"), "categoria": una de ${JSON.stringify(CATEGORIAS)}, "cantidad": number, "unidad": "un"|"kg"|"g"|"l"|"ml"|"paq", "total": number}]}
 Reglas: en Colombia el punto separa miles ("12.900" = 12900). "total" de cada item es lo pagado por esa línea. Si hay descuentos, réstalos del item correspondiente; si no se puede, agrega un item "descuento" en "Otros" con total negativo. Ignora impuestos ya incluidos, cambio y medios de pago. Si algo no se lee, haz tu mejor estimación; no inventes productos.`;
-const parseJSON = (txt) => { const m = String(txt).match(/\{[\s\S]*\}/); if (!m) throw new Error("La IA no devolvió datos"); return JSON.parse(m[0]); };
+const parseJSON = (txt) => { const m = String(txt).match(/[\[{][\s\S]*[\]}]/); if (!m) throw new Error("La IA no devolvió datos"); return JSON.parse(m[0]); };
 const dataUrlToBlob = async (u) => (await fetch(u)).blob();
 
 export const ledgerId = (a, b) => [a.toLowerCase(), b.toLowerCase()].sort().join("|");
@@ -17,7 +17,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 
 // ===================== DEMO =====================
 function demoStore() {
-  const KEY = "ff_demo_v8";
+  const KEY = "ff_demo_v9";
   let mem = null;
   const listeners = new Set();
   const load = () => {
@@ -68,14 +68,23 @@ function demoStore() {
       m.ledgers[lid] = { movs: { s4: { id: "s4", tipo: "deuda", deudor: A[2].email, acreedor: A[0].email, monto: 300000, moneda: "COP", concepto: "Medicamentos", fecha: d(8), creadoPor: A[0].email, creadoEn: Date.now(), anulado: false } } };
     }
     if (A.length) {
-      const ob = (m.users = { [A[0].email]: { obligaciones: {} } })[A[0].email].obligaciones;
+      var ob = (m.users = { [A[0].email]: { obligaciones: {} } })[A[0].email].obligaciones;
       const fut = (n) => new Date(+today + n * 864e5).toISOString().slice(0, 10);
       ob.o1 = { id: "o1", tipo: "pagar", concepto: "Tarjeta Visa", contraparte: "Banco", monto: 850000, moneda: "COP", vence: fut(1), recurrente: "mensual", estado: "pendiente", creadoEn: Date.now() };
       ob.o2 = { id: "o2", tipo: "pagar", concepto: "Préstamo", contraparte: "Juan (compañero)", monto: 200000, moneda: "COP", vence: d(2), recurrente: "no", estado: "pendiente", creadoEn: Date.now() };
       ob.o4 = { id: "o4", tipo: "pagar", concepto: "Recibo de energía", contraparte: "Enel", monto: 180000, variable: true, moneda: "COP", vence: fut(2), recurrente: "mensual", estado: "pendiente", creadoEn: Date.now() };
       ob.o3 = { id: "o3", tipo: "cobrar", concepto: "Venta bicicleta", contraparte: "Carlos", monto: 300000, moneda: "COP", vence: fut(12), recurrente: "no", estado: "pendiente", creadoEn: Date.now() };
     }
-    m.hogar = { mercado: { compras: seedCompras(A[0]?.email, A[1]?.email) } };
+    if (A.length) {
+      const u = m.users[A[0].email], fut = (n) => new Date(+today + n * 864e5).toISOString().slice(0, 10);
+      ob.o5 = { id: "o5", tipo: "pagar", concepto: "Arriendo", contraparte: "Inmobiliaria", monto: 1800000, moneda: "COP", vence: fut(8), recurrente: "mensual", cambios: [{ desde: (() => { const x = new Date(today.getFullYear(), today.getMonth() + 3, 1); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}`; })(), monto: 1890000 }], estado: "pendiente", creadoEn: Date.now() };
+      ob.o6 = { id: "o6", tipo: "pagar", concepto: "Televisor (tarjeta)", contraparte: "Davivienda", monto: 145000, moneda: "COP", vence: fut(15), recurrente: "cuotas", n: 12, i: 5, estado: "pendiente", creadoEn: Date.now() };
+      u.gastos = seedGastos();
+      u.reglas = { r1: { id: "r1", patron: "terpel calle", categoria: "Gasolina" } };
+      u.metas = { mt1: { id: "mt1", nombre: "Viaje a Cartagena", emoji: "🏖️", objetivo: 6000000, moneda: "COP", fecha: new Date(today.getFullYear(), today.getMonth() + 7, 15).toISOString().slice(0, 10), inicio: d(60), base: 500000, aportes: [{ monto: 500000, fecha: d(60), por: A[0].email, nota: "Saldo inicial" }, { monto: 700000, fecha: d(30), por: A[0].email }], creadoEn: Date.now() } };
+      m.hogar = { planes: { metas: { mf1: { id: "mf1", nombre: "Carro nuevo", emoji: "🚙", objetivo: 30000000, moneda: "COP", fecha: new Date(today.getFullYear() + 1, today.getMonth() + 6, 1).toISOString().slice(0, 10), inicio: d(90), base: 4000000, aportes: [{ monto: 4000000, fecha: d(90), por: A[0].email, nota: "Saldo inicial" }, { monto: 1000000, fecha: d(45), por: A[1]?.email || A[0].email }], creadoEn: Date.now() } } } };
+    }
+    m.hogar = { ...(m.hogar || {}), mercado: { compras: seedCompras(A[0]?.email, A[1]?.email) } };
     CFG.kids.forEach((k, i) => {
       const kk = (m.kids[k.id] = { movs: {}, metas: {}, solicitudes: {} });
       const add = (o) => (kk.movs[o.id] = { creadoEn: Date.now(), anulado: false, creadoPor: A[0].email, ...o });
@@ -100,6 +109,21 @@ function demoStore() {
     async signOut() { current = null; try { sessionStorage.removeItem("ff_demo_user"); } catch {} userCb && userCb(null); },
     async resetPassword() {},
     resetDemo() { mem = seed(); save(); },
+    // CRUD genérico (gastos, reglas, metas…)
+    watchCol: (path, cb) => watch(path, cb),
+    async addAt(path, data) { const id = uid(); node(path)[id] = { ...data, id, creadoPor: current, creadoEn: Date.now() }; save(); return id; },
+    async setAt(path, id, data) { node(path)[id] = { ...data, id, creadoPor: current, creadoEn: Date.now() }; save(); },
+    async updAt(path, id, patch) { const n = node(path); if (n[id]) { Object.assign(n[id], patch); save(); } },
+    async delAt(path, id) { delete node(path)[id]; save(); },
+    async setMany(path, rows) { const n = node(path); for (const r of rows) n[r.id] = { ...r, creadoPor: current, creadoEn: Date.now() }; save(); },
+    async updateLedgerRec(lid, id, patch) { const n = node(["ledgers", lid, "movs"]); if (n[id]) { Object.assign(n[id], patch); save(); } },
+    async aiJSON(prompt, file) {
+      const s = await this.aiSample();
+      if (!s) throw new Error("IA no disponible en esta demo");
+      if (file && !file.mime.startsWith("image/")) throw new Error("En la demo la IA solo lee imágenes; usa CSV/Excel o una foto");
+      const r = await s(prompt, { ...(file ? { images: [await dataUrlToBlob(file.dataUrl)] } : {}), modelTier: "default" });
+      return parseJSON(r.text);
+    },
     watchCompras: (cb) => watch(["hogar", "mercado", "compras"], cb),
     async addCompra(data) { const id = uid(); node(["hogar", "mercado", "compras"])[id] = { ...data, id, creadoPor: current, creadoEn: Date.now() }; save(); return id; },
     async updateCompra(id, patch) { const n = node(["hogar", "mercado", "compras"]); if (n[id]) { Object.assign(n[id], patch); save(); } },
@@ -174,6 +198,24 @@ async function firebaseStore() {
     async signUp(email, pw) { const r = await A.createUserWithEmailAndPassword(auth, email.trim(), pw); await A.sendEmailVerification(r.user).catch(() => {}); },
     resendVerify: () => A.sendEmailVerification(auth.currentUser),
     async reloadUser() { await auth.currentUser.reload(); await auth.currentUser.getIdToken(true); const u = auth.currentUser; userCb && userCb({ email: u.email.toLowerCase(), verified: u.emailVerified }); },
+    watchCol: (path, cb, err) => watch(col(...path), cb, err),
+    async addAt(path, data) { const r = await F.addDoc(col(...path), { ...data, creadoPor: me, creadoEn: Date.now() }); return r.id; },
+    setAt: (path, id, data) => F.setDoc(F.doc(db, ...path, id), { ...data, creadoPor: me, creadoEn: Date.now() }),
+    updAt: (path, id, patch) => F.updateDoc(F.doc(db, ...path, id), patch),
+    delAt: (path, id) => F.deleteDoc(F.doc(db, ...path, id)),
+    async setMany(path, rows) {
+      for (let i = 0; i < rows.length; i += 400) {
+        const b = F.writeBatch(db);
+        for (const r of rows.slice(i, i + 400)) { const { id, ...d } = r; b.set(F.doc(db, ...path, id), { ...d, creadoPor: me, creadoEn: Date.now() }); }
+        await b.commit();
+      }
+    },
+    updateLedgerRec: (lid, id, patch) => F.updateDoc(F.doc(db, "ledgers", lid, "movs", id), patch),
+    async aiJSON(prompt, file) {
+      const model = await aiModel(true);
+      const parts = [prompt]; if (file) parts.push({ inlineData: { data: file.dataUrl.split(",")[1], mimeType: file.mime } });
+      return parseJSON((await model.generateContent(parts)).response.text());
+    },
     watchCompras: (cb, err) => watch(col("hogar", "mercado", "compras"), cb, err),
     async addCompra(data) { const r = await F.addDoc(col("hogar", "mercado", "compras"), { ...data, creadoPor: me, creadoEn: Date.now() }); return r.id; },
     updateCompra: (id, patch) => F.updateDoc(F.doc(db, "hogar", "mercado", "compras", id), patch),
@@ -247,6 +289,7 @@ service cloud.firestore {
       allow update: if inPair(lid) && (
                       (resource.data.creadoPor == email() && changes().hasOnly(['anulado', 'anuladoEn']))
                       || changes().hasOnly(['adjuntos'])
+                      || (resource.data.tipo == 'recurrente' && changes().hasOnly(['cambios', 'hasta']))
                       || (resource.data.get('porConfirmar', false) == true && changes().hasOnly(['monto', 'porConfirmar'])));
     }
     match /ledgers/{lid}/adjuntos/{a} {
@@ -255,10 +298,14 @@ service cloud.firestore {
 
     // Obligaciones y fotos personales: solo su dueño.
     match /users/{em}/{sub}/{o} {
-      allow read, write: if ok() && email() == em && (sub == 'obligaciones' || sub == 'adjuntos');
+      allow read, write: if ok() && email() == em && sub in ['obligaciones', 'adjuntos', 'gastos', 'reglas', 'metas'];
     }
 
     // Mercado del hogar (facturas y análisis): todos los adultos.
+    // Metas compartidas con la familia: todos los adultos.
+    match /hogar/planes/{sub}/{id} {
+      allow read, write: if isAdult() && sub == 'metas';
+    }
     match /hogar/mercado/{sub}/{id} {
       allow read, write: if isAdult() && (sub == 'compras' || sub == 'adjuntos');
     }
@@ -316,4 +363,18 @@ function simulatedReceipt() {
     ["tomate", "TOMATE CHONTO", "Frutas y verduras", 1.5, "kg", 8100], ["arroz", "ARROZ DIANA 5KG", "Granos y despensa", 1, "un", 21900], ["papel higiénico", "PAPEL HIG X12", "Aseo del hogar", 1, "un", 24900]]
     .map(([producto, descripcion, categoria, cantidad, unidad, total]) => ({ producto, descripcion, categoria, cantidad, unidad, total }));
   return { tienda: "Éxito (lectura simulada)", fecha: new Date().toISOString().slice(0, 10), total: items.reduce((s, x) => s + x.total, 0), moneda: "COP", items };
+}
+
+function seedGastos() {
+  const out = {}, today = new Date();
+  let seed = 11; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  const C = [["TERPEL CALLE 80", "Gasolina", 160000, 8], ["PRIMAX AV BOYACA", "Gasolina", 150000, 12], ["EXITO COLINA", "Mercado", 280000, 10], ["RAPPI", "Restaurantes y domicilios", 62000, 5], ["NETFLIX.COM", "Suscripciones", 44900, 30],
+    ["CLARO COLOMBIA", "Servicios del hogar", 135000, 30], ["DROGUERIA CRUZ VERDE", "Salud", 48000, 18], ["UBER TRIP", "Transporte", 21000, 6], ["CINE COLOMBIA", "Entretenimiento", 58000, 20], ["ZARA ANDINO", "Ropa y cuidado", 230000, 40]];
+  let n = 0;
+  for (const [com, cat, base, cada] of C) for (let dd = 1 + Math.floor(rnd() * cada); dd < 150; dd += cada + Math.floor(rnd() * 4)) {
+    const f = new Date(today - dd * 864e5).toISOString().slice(0, 10);
+    out["sg" + n] = { id: "sg" + n++, tipo: "gasto", comercio: com, categoria: cat, monto: Math.round(base * (0.8 + rnd() * 0.4) / 100) * 100, fecha: f, moneda: "COP", tarjeta: "1234", origen: "sms" };
+  }
+  for (let k = 0; k < 5; k++) { const x = new Date(today.getFullYear(), today.getMonth() - k, 30 > 28 ? 28 : 30); const f = x.toISOString().slice(0, 10); if (x > today) continue; out["in" + k] = { id: "in" + k, tipo: "ingreso", comercio: "Nomina", categoria: "Otros", monto: 7800000, fecha: f, moneda: "COP", origen: "sms" }; }
+  return out;
 }
