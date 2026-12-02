@@ -2,7 +2,7 @@ import { createStore, ledgerId, buildRules, CATEGORIAS } from "./store.js";
 
 const CFG = window.APP_CONFIG;
 const L = window.Logic;
-const APP_VERSION = "1.7.2";
+const APP_VERSION = "1.7.3";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -401,9 +401,12 @@ function celebrateMsg(t1, t2) {
 }
 
 // ---------------- Mis gastos (privados de cada persona) ----------------
-const CAT_G = { "Mercado": "🛒", "Restaurantes y domicilios": "🍽️", "Gasolina": "⛽", "Transporte": "🚕", "Vehículo": "🚗", "Servicios del hogar": "💡", "Arriendo / vivienda": "🏠", "Salud": "💊", "Educación": "🎓", "Hijos": "🧒", "Hogar": "🛋️", "Créditos y seguros": "📑", "Ropa y cuidado": "👕", "Entretenimiento": "🎬", "Suscripciones": "📺", "Tecnología y compras online": "📱", "Viajes": "✈️", "Mascotas": "🐾", "Regalos": "🎁", "Impuestos y bancos": "🏦", "Transferencias": "🔁", "Retiros en efectivo": "💵", "Otros": "🧾" };
+const CAT_G = { "Mercado": "🛒", "Restaurantes y domicilios": "🍽️", "Gasolina": "⛽", "Transporte": "🚕", "Vehículo": "🚗", "Servicios del hogar": "💡", "Arriendo / vivienda": "🏠", "Salud": "💊", "Educación": "🎓", "Hijos": "🧒", "Hogar": "🛋️", "Créditos y seguros": "📑", "Ropa y cuidado": "👕", "Entretenimiento": "🎬", "Suscripciones": "📺", "Tecnología y compras online": "📱", "Viajes": "✈️", "Mascotas": "🐾", "Regalos": "🎁", "Impuestos y bancos": "🏦", "Transferencias": "🔁", "Compra de dólares": "💲", "Retiros en efectivo": "💵", "Otros": "🧾" };
 const CATS = Object.keys(CAT_G);
+const CAT_AHORRO = ["Compra de dólares"]; // no cuentan como gasto: son plata tuya en otro lado
+const tipoDe = (g) => g.tipo === "ingreso" ? "ingreso" : CAT_AHORRO.includes(g.categoria) ? "ahorro" : "gasto";
 const REGLAS_BASE = [
+  [/pexto|arq /, "Compra de dólares"],
   [/terpel|primax|texaco|esso|biomax|mobil|zeuss|petrobras|gulf|eds |estacion de servicio/, "Gasolina"],
   [/exito|carulla|d1|ara |jeronimo|olimpica|jumbo|metro |makro|pricesmart|surtimax|colsubsidio|euro supermercado|mercado|fruver/, "Mercado"],
   [/rappi|ifood|didi.{0,4}food|restaurante|crepes|frisby|kfc|mcdonald|burger|el corral|juan valdez|starbucks|tostao|pizza|sushi|panaderia/, "Restaurantes y domicilios"],
@@ -444,7 +447,7 @@ function viewGastos() {
   const lista = S.gastos.filter((g) => ym(g.fecha) === mes).sort((a, z) => z.fecha.localeCompare(a.fecha) || (z.creadoEn || 0) - (a.creadoEn || 0));
   return `${segGM("gastos")}
     <section class="hero"><small>Mis gastos · ${mesNom(mes)}</small><div class="big">${money(st.total, cur)}</div>
-      <small class="muted">${st.n} movimiento(s)${st.variacion != null ? ` · ${st.variacion > 0 ? "▲" : "▼"} ${Math.abs(Math.round(st.variacion))}% vs ${mesNom(L.prevMonths(mes, 1)[0])}${enCurso ? ` al día ${corte}` : ""}` : ""}${st.ingresos ? ` · ingresos ${money(st.ingresos, cur)}` : ""}</small></section>
+      <small class="muted">${st.n} movimiento(s)${st.variacion != null ? ` · ${st.variacion > 0 ? "▲" : "▼"} ${Math.abs(Math.round(st.variacion))}% vs ${mesNom(L.prevMonths(mes, 1)[0])}${enCurso ? ` al día ${corte}` : ""}` : ""}${st.ingresos ? ` · ingresos ${money(st.ingresos, cur)}` : ""}${st.ahorro ? ` · 💲 dólares ${money(st.ahorro, cur)}` : ""}</small></section>
     <div class="actions">
       <button class="btn primary" data-act="g-sms">📩 Pegar SMS</button>
       <label class="btn scan">📄 Extracto<input type="file" accept=".csv,.xlsx,.xls,.pdf,image/*" hidden data-extracto></label>
@@ -459,7 +462,7 @@ function viewGastos() {
     <h3 class="sec">Dónde más gasto</h3>
     <div class="card list">${st.comercios.map((c) => `<div class="li"><span class="ic">${CAT_G[c.categoria] || "🧾"}</span><span class="grow"><b>${esc(c.comercio)}</b><small class="muted">${c.veces} ${c.veces === 1 ? "vez" : "veces"} · ${esc(c.categoria || "")}</small></span><b>${money(c.total, cur)}</b></div>`).join("")}</div>` :
     `<div class="card li muted center">Aún no hay gastos en ${mesNom(mes)}. Pega los SMS de Davivienda o carga un extracto 📩</div>`}
-    ${lista.length ? `<h3 class="sec">Movimientos (${lista.length})</h3><div class="card list">${lista.slice(0, 150).map((g) => `<div class="li tap" data-act="gasto" data-id="${g.id}"><span class="ic">${g.tipo === "ingreso" ? "💰" : CAT_G[g.categoria] || "🧾"}</span><span class="grow"><b>${esc(g.comercio)}</b><small class="muted">${fdate(g.fecha)} · ${esc(g.tipo === "ingreso" ? "Ingreso" : g.categoria)}${g.tarjeta ? ` · •${esc(g.tarjeta)}` : ""}</small></span><b class="${g.tipo === "ingreso" ? "pos" : ""}">${g.tipo === "ingreso" ? "+" : ""}${money(g.monto, g.moneda || cur)}</b></div>`).join("")}</div>` : ""}
+    ${lista.length ? `<h3 class="sec">Movimientos (${lista.length})</h3><div class="card list">${lista.slice(0, 150).map((g) => `<div class="li tap" data-act="gasto" data-id="${g.id}"><span class="ic">${g.tipo === "ingreso" ? "💰" : CAT_G[g.categoria] || "🧾"}</span><span class="grow"><b>${esc(g.comercio)}</b><small class="muted">${fdate(g.fecha)} · ${esc(g.tipo === "ingreso" ? "Ingreso" : g.categoria)}${g.tipo === "ahorro" ? " · no cuenta como gasto" : ""}${g.tarjeta ? ` · •${esc(g.tarjeta)}` : ""}</small></span><b class="${g.tipo === "ingreso" ? "pos" : ""}">${g.tipo === "ingreso" ? "+" : ""}${money(g.monto, g.moneda || cur)}</b></div>`).join("")}</div>` : ""}
     <div class="actions"><button class="btn" data-act="g-reglas">🧠 Reglas aprendidas (${S.reglas.length})</button></div>
     <p class="hint">🔒 Tus gastos son solo tuyos: nadie más de la familia los ve.<br>Tip: en el SMS del banco toca Compartir → Finanzas.</p>`;
 }
@@ -509,7 +512,7 @@ function sheetImport(rows, nota = "") {
       if (!sel.length) throw new Error("No hay movimientos seleccionados");
       const nuevas = {};
       for (const g of sel) if (g.categoria !== g.auto) { const k = L.claveComercio(g.comercio); if (k) nuevas[k] = g.categoria; }
-      await store.setMany(["users", S.me.email, "gastos"], sel.map(({ dup, auto, ...g }) => g));
+      await store.setMany(["users", S.me.email, "gastos"], sel.map(({ dup, auto, ...g }) => ({ ...g, tipo: tipoDe(g) })));
       for (const [patron, categoria] of Object.entries(nuevas)) await saveRegla(patron, categoria);
       toast(`${sel.length} movimiento(s) guardados${Object.keys(nuevas).length ? ` · aprendí ${Object.keys(nuevas).length} regla(s) 🧠` : ""}`);
     });
@@ -519,7 +522,7 @@ function sheetImportGrande(rows, nota) {
   const items = rows.filter((r) => r.monto > 0 && r.fecha).map((r) => { const c = r.categoria && CATS.includes(r.categoria) ? r.categoria : categorizar(r.comercio, r.subtipo).categoria; return { ...r, moneda: r.moneda || CFG.currencies[0], tipo: r.tipo === "ingreso" ? "ingreso" : "gasto", categoria: c }; });
   conIdsUnicos(items);
   const nuevos = items.filter((g) => !ids.has(g.id)), cur = CFG.currencies[0];
-  const porCat = {}; nuevos.filter((g) => g.tipo === "gasto").forEach((g) => (porCat[g.categoria] = (porCat[g.categoria] || 0) + g.monto));
+  const porCat = {}; nuevos.filter((g) => tipoDe(g) !== "ingreso").forEach((g) => (porCat[g.categoria] = (porCat[g.categoria] || 0) + g.monto));
   const fechas = nuevos.map((g) => g.fecha).sort();
   sheet(`<h2>Importar historial</h2>
     <p class="muted small">${nota} ${items.length} movimientos · <b>${nuevos.length} nuevos</b>${items.length - nuevos.length ? ` · ${items.length - nuevos.length} ya estaban` : ""}${fechas.length ? ` · del ${fdate(fechas[0])} al ${fdate(fechas.at(-1))}` : ""}.</p>
@@ -529,7 +532,7 @@ function sheetImportGrande(rows, nota) {
     <form><button class="btn primary block">Guardar ${nuevos.length} movimientos</button></form>`,
     async () => {
       if (!nuevos.length) throw new Error("No hay movimientos nuevos");
-      await store.setMany(["users", S.me.email, "gastos"], nuevos);
+      await store.setMany(["users", S.me.email, "gastos"], nuevos.map((g) => ({ ...g, tipo: tipoDe(g) })));
       toast(`${nuevos.length} movimientos importados ✅`);
     });
 }
@@ -550,7 +553,8 @@ function sheetGasto(id) {
     <button class="btn primary block">Guardar</button>${g ? `<button type="button" class="btn danger block" id="delG">Eliminar</button>` : ""}</form>`,
     async (v) => {
       const monto = L.round(num(v.monto)); if (monto <= 0) throw new Error("Valor inválido");
-      const data = { tipo: v.tipo, comercio: v.comercio.trim(), monto, fecha: v.fecha || today(), categoria: v.categoria, moneda: g?.moneda || CFG.currencies[0] };
+      const data = { comercio: v.comercio.trim(), monto, fecha: v.fecha || today(), categoria: v.categoria, moneda: g?.moneda || CFG.currencies[0] };
+      data.tipo = tipoDe({ tipo: v.tipo, categoria: v.categoria });
       const path = ["users", S.me.email, "gastos"];
       if (!g) { await store.addAt(path, { ...data, origen: "manual" }); toast("Gasto guardado"); return; }
       await store.updAt(path, g.id, data);
@@ -558,7 +562,7 @@ function sheetGasto(id) {
       if (v.siempre && k && data.categoria !== g.categoria) {
         await saveRegla(k, data.categoria);
         const otros = S.gastos.filter((x) => x.id !== g.id && L.claveComercio(x.comercio) === k && x.categoria !== data.categoria);
-        for (const x of otros) await store.updAt(path, x.id, { categoria: data.categoria });
+        for (const x of otros) await store.updAt(path, x.id, { categoria: data.categoria, tipo: tipoDe({ tipo: x.tipo === "ingreso" ? "ingreso" : "gasto", categoria: data.categoria }) });
         toast(`Aprendido 🧠 · ${otros.length} movimiento(s) más actualizados`);
       } else toast("Guardado");
     });
