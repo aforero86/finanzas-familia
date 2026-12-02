@@ -2,7 +2,7 @@ import { createStore, ledgerId, buildRules, CATEGORIAS } from "./store.js";
 
 const CFG = window.APP_CONFIG;
 const L = window.Logic;
-const APP_VERSION = "1.7.4";
+const APP_VERSION = "1.7.5";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -414,7 +414,7 @@ const REGLAS_BASE = [
   [/netflix|spotify|disney|hbo|max |prime video|youtube|apple\.com|icloud|google|microsoft|chatgpt|openai|anthropic|claude/, "Suscripciones"],
   [/claro|movistar|tigo|etb|wom|enel|codensa|vanti|gas natural|acueducto|eaab|epm|aseo/, "Servicios del hogar"],
   [/drogueria|farmacia|cruz verde|farmatodo|colsanitas|sura|compensar|clinica|hospital|laboratorio|odont|medic/, "Salud"],
-  [/colegio|universidad|libreria|panamericana|nacional de libros|curso/, "Educación"],
+  [/tarjeta colegio|colegio|universidad|libreria|panamericana|nacional de libros|curso/, "Educación"],
   [/cine|cinemark|cinecolombia|cine colombia|procinal|teatro|tuboleta|eticket/, "Entretenimiento"],
   [/falabella|zara|h&m|arturo calle|studio f|tennis|adidas|nike|peluqueria|barberia/, "Ropa y cuidado"],
   [/avianca|latam|wingo|jetsmart|booking|airbnb|hotel|despegar/, "Viajes"],
@@ -480,8 +480,8 @@ async function leerSMS(txt, fecha) {
   const msgs = L.splitSMS(txt), hoy = today();
   let rows = msgs.map((m) => L.parseSMS(m, hoy, fecha)).filter(Boolean);
   const fallidos = msgs.length - rows.length;
-  const internos = rows.filter((r) => r.subtipo === "interno").length;
-  rows = rows.filter((r) => r.subtipo !== "interno");
+  const internos = 0;
+  rows = rows.map((r) => r.subtipo === "interno" ? { ...r, comercio: `Pago tarjeta colegio •${CFG.tarjetaColegio || "4274"}`, categoria: "Educación", pagoTarjeta: true } : r);
   if (!rows.length || fallidos) {
     try {
       const r = await store.aiJSON(`Extrae los movimientos bancarios de estos SMS de un banco colombiano. Devuelve SOLO un JSON: {"movimientos":[{"fecha":"AAAA-MM-DD","monto":number,"comercio":string,"tarjeta":"últimos 4 dígitos o vacío","tipo":"gasto"|"ingreso","subtipo":"compra"|"pago"|"retiro"|"transferencia"|"ingreso"}]}. En Colombia el punto separa miles. Hoy es ${hoy}.\nSMS:\n${msgs.map(L.enmascarar).join("\n---\n")}`);
@@ -500,7 +500,8 @@ function sheetImport(rows, nota = "") {
   const w = sheet(`<h2>Revisa los movimientos</h2>
     <p class="muted small">${items.length} encontrados${items.filter((g) => g.dup).length ? ` · ${items.filter((g) => g.dup).length} ya estaban (desmarcados)` : ""}. ${nota} Corrige la categoría si hace falta: la app aprende para la próxima.</p>
     <form><div class="imp">${items.map((g, i) => `<div class="imp-it ${g.dup ? "dup" : ""}">
-      <label class="chkline"><input type="checkbox" name="on" value="${i}" ${g.dup ? "" : "checked"}><span class="grow"><b>${esc(g.comercio)}</b><small class="muted">${g.origen === "sms" ? `${g.hora ? esc(g.hora) + " · " : ""}` : fdate(g.fecha)}${g.tarjeta ? " · •" + esc(g.tarjeta) : ""}${g.dup ? " · ya registrado" : ""}</small></span><b class="${g.tipo === "ingreso" ? "pos" : ""}">${g.tipo === "ingreso" ? "+" : ""}${money(g.monto, g.moneda)}</b></label>
+      ${g.pagoTarjeta ? `<small class="warn">💳 Pago de tarjeta: márcalo SOLO si fue la del colegio •${CFG.tarjetaColegio || "4274"}. Si fue tu tarjeta •8857 déjalo sin marcar (sus compras ya están).</small>` : ""}
+      <label class="chkline"><input type="checkbox" name="on" value="${i}" ${g.dup || g.pagoTarjeta ? "" : "checked"}><span class="grow"><b>${esc(g.comercio)}</b><small class="muted">${g.origen === "sms" ? `${g.hora ? esc(g.hora) + " · " : ""}` : fdate(g.fecha)}${g.tarjeta ? " · •" + esc(g.tarjeta) : ""}${g.dup ? " · ya registrado" : ""}</small></span><b class="${g.tipo === "ingreso" ? "pos" : ""}">${g.tipo === "ingreso" ? "+" : ""}${money(g.monto, g.moneda)}</b></label>
       ${g.origen === "sms" ? `<input type="date" class="fx" data-fi="${i}" value="${g.fecha}">` : ""}
       ${g.tipo === "ingreso" ? "" : `<select data-i="${i}">${CATS.map((c) => `<option ${c === g.categoria ? "selected" : ""}>${c}</option>`).join("")}</select>`}</div>`).join("")}</div>
     <button class="btn primary block">Guardar seleccionados</button></form>`,
