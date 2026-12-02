@@ -209,6 +209,33 @@
     const comercio = lugar && lugar.toLowerCase() !== "didi" ? lugar : lugar ? "DiDi Rides" : concepto || "Movimiento";
     return { fecha: fecha || hoy, hora, monto: round(monto), comercio: enmascarar(comercio), tarjeta, tipo: ingreso ? "ingreso" : "gasto", subtipo, texto: enmascarar(t).slice(0, 300) };
   }
+  // Correos de Davivienda (movimientos y pagos automáticos). Devuelve el mismo formato que parseSMS.
+  const MESL = { enero: 1, febrero: 2, marzo: 3, abril: 4, mayo: 5, junio: 6, julio: 7, agosto: 8, septiembre: 9, octubre: 10, noviembre: 11, diciembre: 12 };
+  function parseCorreo(txt) {
+    const t = String(txt || "").replace(/\r/g, "");
+    let m = t.match(/movimiento de su (Cta\.? de Ahorros|Cuenta Corriente|Cta\.? Corriente|Tarjeta Cr[eé]dito|Tarjeta D[eé]bito)[^*\d]*\**(\d{4})/i);
+    if (m) {
+      const fecha = (t.match(/Fecha:\s*(\d{4})\/(\d{2})\/(\d{2})/) || []).slice(1).join("-");
+      const hora = ((t.match(/Hora:\s*(\d{1,2}:\d{2})/) || [])[1] || "").padStart(5, "0");
+      const monto = parseMonto((t.match(/Valor Transacci[oó]n:\s*\$?\s*([\d.,]+)/i) || [])[1]);
+      const clase = ((t.match(/Clase de Movimiento:\s*(.+)/i) || [])[1] || "").replace(/[.,]/g, " ").replace(/\s+/g, " ").trim();
+      let lugar = ((t.match(/Lugar de Transacci[oó]n:\s*(.+)/i) || [])[1] || "").replace(/\s+/g, " ").trim();
+      if (!fecha || !monto) return null;
+      if (/^C\d+\s*\(DESC\)$/i.test(lugar)) lugar = "";
+      let concepto = clase;
+      for (const [re, n] of DAVI_NOMBRES) if (re.test(clase)) { concepto = n; break; }
+      const low = clase.toLowerCase(), ingreso = /abono|recib|consignaci|ingreso|deposito|devoluci|reintegro/.test(low);
+      const subtipo = /pago tarjeta de cr/.test(low) ? "interno" : /retiro/.test(low) ? "retiro" : /transfer/.test(low) ? "transferencia" : ingreso ? "ingreso" : /pago/.test(low) ? "pago" : "compra";
+      return { fecha, hora, monto: round(monto), comercio: enmascarar(lugar && lugar.toLowerCase() !== "didi" ? lugar : lugar ? "DiDi Rides" : concepto || "Movimiento"), tarjeta: m[2], tipo: ingreso ? "ingreso" : "gasto", subtipo, texto: enmascarar(`${clase} ${lugar}`).slice(0, 200) };
+    }
+    m = t.match(/pago autom[aá]tico programado con el alias (.+?), cuya referencia[\s\S]*?servicio de (.+?), se realiz[oó] exitosamente el (\d{1,2}) de (\w+) de (\d{4})[\s\S]*?terminado en X*(\d{4}) por valor de \$\s*([\d.,]+)/i);
+    if (m) {
+      const [, alias, servicio, d, mes, y, tar, val] = m;
+      return { fecha: `${y}-${String(MESL[mes.toLowerCase()] || 1).padStart(2, "0")}-${d.padStart(2, "0")}`, hora: "", monto: round(parseMonto(val)), comercio: enmascarar(servicio.trim()), tarjeta: tar, tipo: "gasto", subtipo: "pago", texto: enmascarar(`Pago automático ${alias.trim()} – ${servicio.trim()}`) };
+    }
+    return null;
+  }
+
   function parseSMS(txt, hoy, fecha) {
     const t = String(txt || "").replace(/\s+/g, " ").trim();
     if (!t) return null;
@@ -252,7 +279,7 @@
       serie: [...prevMonths(mes, 5).reverse(), mes].map((m) => ({ mes: m, total: sum(del(m, true)) })) };
   }
 
-  const api = { valorEn, mesesEntre, metaPlan, metaConCuota, parseMonto, parseFecha, parseSMS, splitSMS, enmascarar, claveComercio, gastoStats, marketStats, prevMonths, debtStatus, netBalance, planSettlement, fifo, kidBalances, round, signo, EPS };
+  const api = { parseCorreo, valorEn, mesesEntre, metaPlan, metaConCuota, parseMonto, parseFecha, parseSMS, splitSMS, enmascarar, claveComercio, gastoStats, marketStats, prevMonths, debtStatus, netBalance, planSettlement, fifo, kidBalances, round, signo, EPS };
   if (typeof module !== "undefined") module.exports = api;
   else root.Logic = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -2,7 +2,7 @@ import { createStore, ledgerId, buildRules, CATEGORIAS } from "./store.js";
 
 const CFG = window.APP_CONFIG;
 const L = window.Logic;
-const APP_VERSION = "1.9.0";
+const APP_VERSION = "1.9.1";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -625,9 +625,16 @@ function sheetReglas() {
 const enClasif = new Set();
 async function clasificarAuto() {
   const path = ["users", S.me.email, "gastos"];
+  const auto = (x) => /-auto$/.test(x.origen || "");
   for (const g of S.gastos.filter((x) => x.porClasificar && !enClasif.has(x.id))) {
     enClasif.add(g.id);
     try {
+      // ¿Ya existe el mismo movimiento (llegó por SMS y por correo, o ya estaba del extracto)?
+      const gemelo = S.gastos.find((t) => t.id !== g.id && t.fecha === g.fecha && Math.round(t.monto) === Math.round(g.monto) && (t.tarjeta || "") === (g.tarjeta || "") && (!t.hora || !g.hora || t.hora === g.hora));
+      if (gemelo) {
+        if (!auto(gemelo) || gemelo.origen === "email-auto" || g.origen !== "email-auto") { await store.delAt(path, g.id); continue; } // se queda el que ya estaba
+        await store.delAt(path, gemelo.id); // llegó el correo (mejor detalle): reemplaza al SMS
+      }
       if (g.subtipo === "interno") { await store.updAt(path, g.id, { porClasificar: false, categoria: "Por confirmar", tipo: "ahorro", revisar: "tarjeta" }); continue; }
       const c = categorizar(g.comercio, g.subtipo);
       const d = { ...g, categoria: c.categoria, ...(c.para ? { para: c.para } : {}) };

@@ -1,5 +1,8 @@
 /**
- * ROBOT DE SMS → Finanzas Familia
+ * ROBOT DE SMS Y CORREO → Finanzas Familia
+ * - SMS: MacroDroid envía cada SMS de Davivienda a esta app web (doPost).
+ * - Correo: cada 10 minutos revisa Gmail (correos de Davivienda reenviados desde Hotmail).
+ *   Para activarlo, ejecuta UNA VEZ la función "instalar".
  * Recibe el texto de cada SMS de Davivienda (enviado por MacroDroid desde el celular),
  * lo lee y lo agrega a "Mis gastos" en Firebase. La app lo clasifica con tus reglas.
  *
@@ -24,6 +27,34 @@ function doPost(e) {
   const texto = (e.postData && e.postData.contents) || e.parameter.t || "";
   try { return salida(procesar(texto)); } catch (err) { return salida({ ok: false, error: String(err) }); }
 }
+// ===== CORREO =====
+// Ejecuta esta función UNA vez: crea la revisión automática cada 10 minutos.
+function instalar() {
+  ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === "revisarCorreo").forEach((t) => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger("revisarCorreo").timeBased().everyMinutes(10).create();
+  const p = PropertiesService.getScriptProperties();
+  if (!p.getProperty("DESDE")) p.setProperty("DESDE", Utilities.formatDate(new Date(), APP.zona, "yyyy-MM-dd"));
+  revisarCorreo();
+  Logger.log("Listo: revisando correos cada 10 minutos (movimientos desde " + p.getProperty("DESDE") + ")");
+}
+function revisarCorreo() {
+  const L = logica(), desde = PropertiesService.getScriptProperties().getProperty("DESDE") || "2000-01-01";
+  const etiqueta = GmailApp.getUserLabelByName("finanzas-ok") || GmailApp.createLabel("finanzas-ok");
+  const hilos = GmailApp.search('newer_than:15d -label:finanzas-ok ("se ha registrado el siguiente movimiento" OR "pago automático programado")', 0, 50);
+  const res = [];
+  for (const h of hilos) {
+    for (const msg of h.getMessages()) {
+      const r = L.parseCorreo(msg.getPlainBody());
+      if (!r || r.fecha < desde) continue;
+      const g = { fecha: r.fecha, hora: r.hora || "", monto: r.monto, comercio: r.comercio, tarjeta: r.tarjeta || "", tipo: r.tipo, subtipo: r.subtipo || "", texto: r.texto, moneda: "COP", origen: "email-auto", porClasificar: true, categoria: "Otros", creadoEn: Date.now(), creadoPor: APP.robot };
+      try { res.push(crear(g, L)); } catch (e) { res.push(String(e)); }
+    }
+    h.addLabel(etiqueta);
+  }
+  if (res.length) Logger.log(res);
+}
+
+// ===== SMS =====
 // Para probar desde el editor: ejecuta "prueba"
 function prueba() {
   Logger.log(procesar("DAVIVIENDA: Compra . Aprobado(a), $1,000, Tarjeta *8857, Hora 10:41,Lugar PRUEBA ROBOT ."));
