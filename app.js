@@ -2,7 +2,7 @@ import { createStore, ledgerId, buildRules, CATEGORIAS } from "./store.js";
 
 const CFG = window.APP_CONFIG;
 const L = window.Logic;
-const APP_VERSION = "1.7.3";
+const APP_VERSION = "1.7.4";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -401,9 +401,9 @@ function celebrateMsg(t1, t2) {
 }
 
 // ---------------- Mis gastos (privados de cada persona) ----------------
-const CAT_G = { "Mercado": "🛒", "Restaurantes y domicilios": "🍽️", "Gasolina": "⛽", "Transporte": "🚕", "Vehículo": "🚗", "Servicios del hogar": "💡", "Arriendo / vivienda": "🏠", "Salud": "💊", "Educación": "🎓", "Hijos": "🧒", "Hogar": "🛋️", "Créditos y seguros": "📑", "Ropa y cuidado": "👕", "Entretenimiento": "🎬", "Suscripciones": "📺", "Tecnología y compras online": "📱", "Viajes": "✈️", "Mascotas": "🐾", "Regalos": "🎁", "Impuestos y bancos": "🏦", "Transferencias": "🔁", "Compra de dólares": "💲", "Retiros en efectivo": "💵", "Otros": "🧾" };
+const CAT_G = { "Mercado": "🛒", "Restaurantes y domicilios": "🍽️", "Gasolina": "⛽", "Transporte": "🚕", "Vehículo": "🚗", "Servicios del hogar": "💡", "Arriendo / vivienda": "🏠", "Salud": "💊", "Educación": "🎓", "Hijos": "🧒", "Hogar": "🛋️", "Créditos y seguros": "📑", "Ropa y cuidado": "👕", "Entretenimiento": "🎬", "Suscripciones": "📺", "Tecnología y compras online": "📱", "Viajes": "✈️", "Mascotas": "🐾", "Regalos": "🎁", "Impuestos y bancos": "🏦", "Transferencias": "🔁", "Compra de dólares": "💲", "Tesorería (dinero de terceros)": "⚽", "Retiros en efectivo": "💵", "Otros": "🧾" };
 const CATS = Object.keys(CAT_G);
-const CAT_AHORRO = ["Compra de dólares"]; // no cuentan como gasto: son plata tuya en otro lado
+const CAT_AHORRO = ["Compra de dólares", "Tesorería (dinero de terceros)"]; // no cuentan como gasto: son plata tuya en otro lado
 const tipoDe = (g) => g.tipo === "ingreso" ? "ingreso" : CAT_AHORRO.includes(g.categoria) ? "ahorro" : "gasto";
 const REGLAS_BASE = [
   [/pexto|arq /, "Compra de dólares"],
@@ -447,7 +447,7 @@ function viewGastos() {
   const lista = S.gastos.filter((g) => ym(g.fecha) === mes).sort((a, z) => z.fecha.localeCompare(a.fecha) || (z.creadoEn || 0) - (a.creadoEn || 0));
   return `${segGM("gastos")}
     <section class="hero"><small>Mis gastos · ${mesNom(mes)}</small><div class="big">${money(st.total, cur)}</div>
-      <small class="muted">${st.n} movimiento(s)${st.variacion != null ? ` · ${st.variacion > 0 ? "▲" : "▼"} ${Math.abs(Math.round(st.variacion))}% vs ${mesNom(L.prevMonths(mes, 1)[0])}${enCurso ? ` al día ${corte}` : ""}` : ""}${st.ingresos ? ` · ingresos ${money(st.ingresos, cur)}` : ""}${st.ahorro ? ` · 💲 dólares ${money(st.ahorro, cur)}` : ""}</small></section>
+      <small class="muted">${st.n} movimiento(s)${st.variacion != null ? ` · ${st.variacion > 0 ? "▲" : "▼"} ${Math.abs(Math.round(st.variacion))}% vs ${mesNom(L.prevMonths(mes, 1)[0])}${enCurso ? ` al día ${corte}` : ""}` : ""}${st.ingresos ? ` · ingresos ${money(st.ingresos, cur)}` : ""}${st.ahorro ? ` · fuera de gastos (dólares, tesorería) ${money(st.ahorro, cur)}` : ""}</small></section>
     <div class="actions">
       <button class="btn primary" data-act="g-sms">📩 Pegar SMS</button>
       <label class="btn scan">📄 Extracto<input type="file" accept=".csv,.xlsx,.xls,.pdf,image/*" hidden data-extracto></label>
