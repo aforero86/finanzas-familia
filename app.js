@@ -2,7 +2,7 @@ import { createStore, ledgerId, buildRules, CATEGORIAS } from "./store.js";
 
 const CFG = window.APP_CONFIG;
 const L = window.Logic;
-const APP_VERSION = "1.7.0";
+const APP_VERSION = "1.7.1";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -401,7 +401,7 @@ function celebrateMsg(t1, t2) {
 }
 
 // ---------------- Mis gastos (privados de cada persona) ----------------
-const CAT_G = { "Mercado": "🛒", "Restaurantes y domicilios": "🍽️", "Gasolina": "⛽", "Transporte": "🚕", "Vehículo": "🚗", "Servicios del hogar": "💡", "Arriendo / vivienda": "🏠", "Salud": "💊", "Educación": "🎓", "Hijos": "🧒", "Ropa y cuidado": "👕", "Entretenimiento": "🎬", "Suscripciones": "📺", "Tecnología": "📱", "Viajes": "✈️", "Mascotas": "🐾", "Regalos": "🎁", "Impuestos y bancos": "🏦", "Transferencias": "🔁", "Retiros en efectivo": "💵", "Otros": "🧾" };
+const CAT_G = { "Mercado": "🛒", "Restaurantes y domicilios": "🍽️", "Gasolina": "⛽", "Transporte": "🚕", "Vehículo": "🚗", "Servicios del hogar": "💡", "Arriendo / vivienda": "🏠", "Salud": "💊", "Educación": "🎓", "Hijos": "🧒", "Hogar": "🛋️", "Créditos y seguros": "📑", "Ropa y cuidado": "👕", "Entretenimiento": "🎬", "Suscripciones": "📺", "Tecnología y compras online": "📱", "Viajes": "✈️", "Mascotas": "🐾", "Regalos": "🎁", "Impuestos y bancos": "🏦", "Transferencias": "🔁", "Retiros en efectivo": "💵", "Otros": "🧾" };
 const CATS = Object.keys(CAT_G);
 const REGLAS_BASE = [
   [/terpel|primax|texaco|esso|biomax|mobil|zeuss|petrobras|gulf|eds |estacion de servicio/, "Gasolina"],
@@ -415,7 +415,9 @@ const REGLAS_BASE = [
   [/cine|cinemark|cinecolombia|cine colombia|procinal|teatro|tuboleta|eticket/, "Entretenimiento"],
   [/falabella|zara|h&m|arturo calle|studio f|tennis|adidas|nike|peluqueria|barberia/, "Ropa y cuidado"],
   [/avianca|latam|wingo|jetsmart|booking|airbnb|hotel|despegar/, "Viajes"],
-  [/ktronix|alkosto|mac center|ishop|samsung/, "Tecnología"],
+  [/ktronix|alkosto|mac center|ishop|samsung|amazon|aliexpress|mercadolibre/, "Tecnología y compras online"],
+  [/homecenter|easy |ferreteria/, "Hogar"],
+  [/sufi|finesa|credimapfre|banco caja social|credito/, "Créditos y seguros"],
   [/cuota de manejo|comision|gmf|4x1000|iva |impuesto|dian/, "Impuestos y bancos"],
   [/veterinari|pet|laika|agrocampo/, "Mascotas"],
 ];
@@ -428,6 +430,7 @@ function categorizar(comercio, subtipo) {
   for (const [re, c] of REGLAS_BASE) if (re.test(low)) return { categoria: c };
   return { categoria: "Otros" };
 }
+const conIdsUnicos = (arr) => { const n = {}; for (const g of arr) { const b = gastoId(g); n[b] = (n[b] || 0) + 1; g.id = n[b] > 1 ? `${b}-${n[b]}` : b; } return arr; };
 const gastoId = (g) => { let h = 0; for (const ch of `${g.fecha}|${Math.round(g.monto)}|${L.claveComercio(g.comercio)}|${g.tarjeta || ""}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return "g" + g.fecha.replace(/-/g, "") + h.toString(36); };
 let gastoMes = null;
 
@@ -483,9 +486,10 @@ async function leerSMS(txt) {
 }
 
 function sheetImport(rows, nota = "") {
+  if (rows.length > 120) return sheetImportGrande(rows, nota);
   const ids = new Set(S.gastos.map((g) => g.id));
-  let items = rows.filter((r) => r.monto > 0 && r.fecha).map((r) => { const c = categorizar(r.comercio, r.subtipo); const g = { ...r, moneda: r.moneda || CFG.currencies[0], tipo: r.tipo === "ingreso" ? "ingreso" : "gasto", categoria: c.categoria, auto: c.categoria }; g.id = gastoId(g); g.dup = ids.has(g.id); return g; });
-  const vistos = new Set(); items = items.filter((g) => (vistos.has(g.id) ? false : vistos.add(g.id)));
+  let items = rows.filter((r) => r.monto > 0 && r.fecha).map((r) => { const c = r.categoria && CATS.includes(r.categoria) ? { categoria: r.categoria } : categorizar(r.comercio, r.subtipo); const g = { ...r, moneda: r.moneda || CFG.currencies[0], tipo: r.tipo === "ingreso" ? "ingreso" : "gasto", categoria: c.categoria, auto: c.categoria }; return g; });
+  conIdsUnicos(items).forEach((g) => (g.dup = ids.has(g.id)));
   const w = sheet(`<h2>Revisa los movimientos</h2>
     <p class="muted small">${items.length} encontrados${items.filter((g) => g.dup).length ? ` · ${items.filter((g) => g.dup).length} ya estaban (desmarcados)` : ""}. ${nota} Corrige la categoría si hace falta: la app aprende para la próxima.</p>
     <form><div class="imp">${items.map((g, i) => `<div class="imp-it ${g.dup ? "dup" : ""}">
@@ -501,6 +505,25 @@ function sheetImport(rows, nota = "") {
       await store.setMany(["users", S.me.email, "gastos"], sel.map(({ dup, auto, ...g }) => g));
       for (const [patron, categoria] of Object.entries(nuevas)) await saveRegla(patron, categoria);
       toast(`${sel.length} movimiento(s) guardados${Object.keys(nuevas).length ? ` · aprendí ${Object.keys(nuevas).length} regla(s) 🧠` : ""}`);
+    });
+}
+function sheetImportGrande(rows, nota) {
+  const ids = new Set(S.gastos.map((g) => g.id));
+  const items = rows.filter((r) => r.monto > 0 && r.fecha).map((r) => { const c = r.categoria && CATS.includes(r.categoria) ? r.categoria : categorizar(r.comercio, r.subtipo).categoria; return { ...r, moneda: r.moneda || CFG.currencies[0], tipo: r.tipo === "ingreso" ? "ingreso" : "gasto", categoria: c }; });
+  conIdsUnicos(items);
+  const nuevos = items.filter((g) => !ids.has(g.id)), cur = CFG.currencies[0];
+  const porCat = {}; nuevos.filter((g) => g.tipo === "gasto").forEach((g) => (porCat[g.categoria] = (porCat[g.categoria] || 0) + g.monto));
+  const fechas = nuevos.map((g) => g.fecha).sort();
+  sheet(`<h2>Importar historial</h2>
+    <p class="muted small">${nota} ${items.length} movimientos · <b>${nuevos.length} nuevos</b>${items.length - nuevos.length ? ` · ${items.length - nuevos.length} ya estaban` : ""}${fechas.length ? ` · del ${fdate(fechas[0])} al ${fdate(fechas.at(-1))}` : ""}.</p>
+    <div class="card list flat">${Object.entries(porCat).sort((a, b) => b[1] - a[1]).map(([c, v]) => `<div class="li"><span class="ic">${CAT_G[c] || "🧾"}</span><span class="grow"><b>${esc(c)}</b></span><b>${money(v, cur)}</b></div>`).join("")}
+    <div class="li"><span class="ic">💰</span><span class="grow"><b>Ingresos</b></span><b class="pos">${money(nuevos.filter((g) => g.tipo === "ingreso").reduce((a, g) => a + g.monto, 0), cur)}</b></div></div>
+    <p class="muted small">Después puedes corregir cualquier movimiento: la app aprende la regla y la aplica a los parecidos.</p>
+    <form><button class="btn primary block">Guardar ${nuevos.length} movimientos</button></form>`,
+    async () => {
+      if (!nuevos.length) throw new Error("No hay movimientos nuevos");
+      await store.setMany(["users", S.me.email, "gastos"], nuevos);
+      toast(`${nuevos.length} movimientos importados ✅`);
     });
 }
 async function saveRegla(patron, categoria) {
@@ -547,7 +570,10 @@ async function leerExtracto(file) {
   const wait = sheet(`<div class="ai-wait"><div class="spin big"></div><h2>Leyendo el extracto…</h2><p class="muted small">${esc(file.name)}</p></div>`);
   try {
     let rows = [];
-    if (/\.(csv|xlsx?|txt)$/i.test(file.name)) {
+    if (/\.(csv|txt)$/i.test(file.name)) {
+      rows = tablaAMovs(parseCSV((await file.text()).replace(/^\ufeff/, "")));
+      if (!rows.length) throw new Error("No reconocí las columnas (fecha, descripción, valor)");
+    } else if (/\.xlsx?$/i.test(file.name)) {
       const X = await import("https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm");
       const wb = X.read(await file.arrayBuffer(), { type: "array", cellDates: true });
       for (const n of wb.SheetNames) rows = rows.concat(tablaAMovs(X.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: false, defval: "" })));
@@ -566,15 +592,29 @@ async function leerExtracto(file) {
     toast((/no disponible|App Check|permission|ai/i.test(e.message || "") ? "Para leer PDF o fotos hay que activar la IA. Mientras tanto descarga el extracto en Excel/CSV desde Davivienda. " : "No se pudo leer: ") + (e.message || "").slice(0, 80));
   }
 }
+function parseCSV(txt) {
+  const first = txt.split(/\r?\n/)[0], sep = (first.match(/;/g) || []).length > (first.match(/,/g) || []).length ? ";" : first.includes("\t") ? "\t" : ",";
+  const rows = []; let row = [], cell = "", q = false;
+  for (let i = 0; i < txt.length; i++) {
+    const ch = txt[i];
+    if (q) { if (ch === '"') { if (txt[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === sep) { row.push(cell); cell = ""; }
+    else if (ch === "\n" || ch === "\r") { if (ch === "\r" && txt[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+    else cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter((r) => r.some((c) => c.trim()));
+}
 // Detecta columnas en una tabla de extracto
 function tablaAMovs(t) {
   const norm = (x) => String(x || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  let h = -1, cF = -1, cD = -1, cV = -1, cDeb = -1, cCre = -1;
+  let h = -1, cF = -1, cD = -1, cV = -1, cDeb = -1, cCre = -1, cC = -1, cM = -1;
   for (let i = 0; i < Math.min(t.length, 40) && h < 0; i++) {
     const r = t[i].map(norm);
     const f = r.findIndex((c) => /fecha/.test(c)), d = r.findIndex((c) => /descrip|concepto|detalle|transacc|movimiento|referencia/.test(c));
     const v = r.findIndex((c) => /^valor|monto|importe|valor transac/.test(c)), db = r.findIndex((c) => /debito|cargo|retiro/.test(c)), cr = r.findIndex((c) => /credito|abono|deposito/.test(c));
-    if (f > -1 && d > -1 && (v > -1 || db > -1)) { h = i; cF = f; cD = d; cV = v; cDeb = db; cCre = cr; }
+    if (f > -1 && d > -1 && (v > -1 || db > -1)) { h = i; cF = f; cD = d; cV = v; cDeb = db; cCre = cr; cC = r.findIndex((c) => /^categor/.test(c)); cM = r.findIndex((c) => /^medio|^tarjeta|^producto/.test(c)); }
   }
   if (h < 0) return [];
   const hoy = today(), out = [];
@@ -588,7 +628,9 @@ function tablaAMovs(t) {
     if (!monto) continue;
     const desc = L.enmascarar(String(r[cD] || "").trim());
     if (/abono|consignaci|nomina|pago recibido|transferencia de/i.test(desc) && cV > -1 && !/^\s*-/.test(String(r[cV]))) tipo = "ingreso";
-    out.push({ fecha, monto, comercio: desc || "Movimiento", tipo, subtipo: /retiro/i.test(desc) ? "retiro" : /transfer/i.test(desc) ? "transferencia" : "" });
+    const catF = cC > -1 && CATS.includes(String(r[cC]).trim()) ? String(r[cC]).trim() : "";
+    const tar = cM > -1 ? (String(r[cM]).match(/(\d{4})\s*$/) || [])[1] || "" : "";
+    out.push({ fecha, monto, comercio: desc || "Movimiento", tipo, subtipo: /retiro/i.test(desc) ? "retiro" : /transfer/i.test(desc) ? "transferencia" : "", ...(catF ? { categoria: catF } : {}), ...(tar ? { tarjeta: tar } : {}) });
   }
   return out.filter((m) => m.fecha <= hoy);
 }
