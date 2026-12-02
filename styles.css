@@ -291,3 +291,5 @@ a.btn{display:inline-block;text-align:center}
 .imp-it.dup{opacity:.55}
 .tabs a{font-size:10px}
 .imp-it .fx{margin-top:8px;padding:8px;font-size:14px}
+.mchip.pick{position:relative;white-space:nowrap;margin:0;display:inline-flex;align-items:center}
+.mchip.pick input{position:absolute;inset:0;opacity:0;margin:0;padding:0;cursor:pointer}

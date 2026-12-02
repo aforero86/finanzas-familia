@@ -2,7 +2,7 @@ import { createStore, ledgerId, buildRules, CATEGORIAS } from "./store.js";
 
 const CFG = window.APP_CONFIG;
 const L = window.Logic;
-const APP_VERSION = "1.7.5";
+const APP_VERSION = "1.7.6";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -453,7 +453,7 @@ function viewGastos() {
       <label class="btn scan">📄 Extracto<input type="file" accept=".csv,.xlsx,.xls,.pdf,image/*" hidden data-extracto></label>
       <button class="btn" data-act="g-new">＋ A mano</button>
     </div>
-    <div class="months">${meses.map((m) => `<button class="mchip ${m === mes ? "on" : ""}" data-act="gmes" data-m="${m}">${mesNom(m)}</button>`).join("")}</div>
+    <div class="months">${meses.map((m) => `<button class="mchip ${m === mes ? "on" : ""}" data-act="gmes" data-m="${m}">${mesNom(m)}</button>`).join("")}<label class="mchip pick ${meses.includes(mes) ? "" : "on"}">📅 ${meses.includes(mes) ? "Otro mes" : mesNom(mes)}<input type="month" data-gmes value="${mes}"></label></div>
     ${st.total ? `<h3 class="sec">¿En qué se me va?</h3>
     <div class="card cats">${st.categorias.filter((c) => c.total > 0).map((c) => `<div class="cat">
       <div class="row"><span class="ic">${CAT_G[c.categoria] || "🧾"}</span><span class="grow"><b>${esc(c.categoria)}</b></span><b>${money(c.total, cur)}</b>${chip(c.variacion)}</div>
@@ -1656,6 +1656,7 @@ document.addEventListener("click", async (e) => {
 });
 document.addEventListener("change", (e) => {
   if (e.target.matches("[data-scan]") && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ""; scanReceipt(f); }
+  if (e.target.matches("[data-gmes]") && e.target.value) { gastoMes = e.target.value; render(); }
   if (e.target.matches("[data-extracto]") && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ""; leerExtracto(f); }
 });
 document.addEventListener("submit", async (e) => {
