@@ -301,3 +301,4 @@ a.btn{display:inline-block;text-align:center}
 .hero .split b{color:#f7f1e3;font-family:var(--serif);font-size:17px;margin-left:4px}
 .cat.tap{cursor:pointer}
 .pad-s{display:block;padding:8px 14px}
+.chkline.rep{background:#f6efe0;border:1px solid var(--gold2);border-radius:12px;padding:10px;margin-top:10px}
