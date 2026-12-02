@@ -297,6 +297,11 @@ service cloud.firestore {
     }
 
     // Obligaciones y fotos personales: solo su dueño.
+    // Robot de SMS: SOLO puede agregar movimientos nuevos a los gastos del dueño (no lee, no edita, no borra).
+    match /users/{em}/gastos/{id} {
+      allow create: if request.auth != null && request.auth.token.email == '${(CFG.robot || "robot@finanzas-familia.app").toLowerCase()}'
+                    && em == '${admin}' && request.resource.data.porClasificar == true;
+    }
     match /users/{em}/{sub}/{o} {
       allow read, write: if ok() && email() == em && sub in ['obligaciones', 'adjuntos', 'gastos', 'reglas', 'metas'];
     }

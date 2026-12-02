@@ -19,7 +19,8 @@ window.APP_CONFIG = {
   kids: [],
 
   currencies: ["COP", "USD"],
-  tarjetaColegio: "4274",            // pagos a esta tarjeta = educación de los niños
+  tarjetaColegio: "4274",
+  robot: "robot@finanzas-familia.app", // usuario que carga los SMS automáticamente (solo puede agregar)            // pagos a esta tarjeta = educación de los niños
 
   // IA para leer facturas (Firebase AI Logic → Gemini). Ver GUÍA paso 8.
   aiModel: "gemini-2.5-flash",       // si Firebase cambia de modelo, pon aquí el nombre que muestre la consola

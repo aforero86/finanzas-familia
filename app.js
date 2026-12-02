@@ -2,7 +2,7 @@ import { createStore, ledgerId, buildRules, CATEGORIAS } from "./store.js";
 
 const CFG = window.APP_CONFIG;
 const L = window.Logic;
-const APP_VERSION = "1.8.2";
+const APP_VERSION = "1.9.0";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -90,7 +90,7 @@ function subscribeAll() {
     }
     S.unsubs.push(store.watchCompras((rows) => { S.compras = rows; render(); }, onErr));
     const me = S.me.email;
-    S.unsubs.push(store.watchCol(["users", me, "gastos"], (r) => { S.gastos = r; render(); }, onErr));
+    S.unsubs.push(store.watchCol(["users", me, "gastos"], (r) => { S.gastos = r; clasificarAuto(); render(); }, onErr));
     S.unsubs.push(store.watchCol(["users", me, "reglas"], (r) => { S.reglas = r; render(); }, onErr));
     S.unsubs.push(store.watchCol(["users", me, "metas"], (r) => { S.metasP = r; render(); }, onErr));
     S.unsubs.push(store.watchCol(["hogar", "planes", "metas"], (r) => { S.metasF = r; render(); }, onErr));
@@ -464,6 +464,7 @@ function viewGastos() {
   const causas = Object.entries(porCom).map(([k, v]) => ({ k, d: L.round(v.act - v.prev), act: v.act })).filter((x) => Math.abs(x.d) > 1000).sort((a, b) => b.d - a.d);
   const maxS = Math.max(1, ...st.serie.map((x) => x.total));
   return `${segGM("gastos")}
+    ${bannerRevisar()}
     ${gastoCat ? `<div class="crumb"><button class="btn sm" data-act="gcat" data-c="">‹ Todas las categorías</button><b>${CAT_G[gastoCat] || "🧾"} ${esc(gastoCat)}</b></div>` : ""}
     <div class="seg3 filt">${[["", "Todo"], ["hogar", PARA.hogar], ["mio", PARA.mio]].map(([k, lb]) => `<button class="${(gastoPara || "") === k ? "on" : ""}" data-act="gpara" data-p="${k}">${lb}</button>`).join("")}</div>
     <section class="hero"><small>${gastoCat ? esc(gastoCat) : gastoPara === "hogar" ? "Lo que pongo para la casa" : gastoPara === "mio" ? "Mis gastos personales" : "Mis gastos"} · ${mesNom(mes)}</small><div class="big">${money(st.total, cur)}</div>
@@ -618,6 +619,27 @@ function sheetReglas() {
     <form><div class="row2"><label>Si el comercio contiene<input name="p" required placeholder="ej. terpel"></label><label>Categoría<select name="c">${CATS.map((c) => `<option>${c}</option>`).join("")}</select></label></div><button class="btn primary block">Agregar regla</button></form>`,
     async (v) => { await saveRegla(L.claveComercio(v.p) || v.p.toLowerCase().trim(), v.c); toast("Regla guardada"); });
   w.addEventListener("click", async (e) => { const b = e.target.closest("[data-delr]"); if (!b) return; await store.delAt(["users", S.me.email, "reglas"], b.dataset.delr); closeSheet(); sheetReglas(); });
+}
+
+// ---- Movimientos que llegan solos (robot de SMS): se clasifican aquí con tus reglas
+const enClasif = new Set();
+async function clasificarAuto() {
+  const path = ["users", S.me.email, "gastos"];
+  for (const g of S.gastos.filter((x) => x.porClasificar && !enClasif.has(x.id))) {
+    enClasif.add(g.id);
+    try {
+      if (g.subtipo === "interno") { await store.updAt(path, g.id, { porClasificar: false, categoria: "Por confirmar", tipo: "ahorro", revisar: "tarjeta" }); continue; }
+      const c = categorizar(g.comercio, g.subtipo);
+      const d = { ...g, categoria: c.categoria, ...(c.para ? { para: c.para } : {}) };
+      await store.updAt(path, g.id, { porClasificar: false, categoria: d.categoria, tipo: tipoDe(d), ...(c.para ? { para: c.para } : {}) });
+    } catch (e) { console.warn(e); }
+  }
+}
+function bannerRevisar() {
+  const pend = S.gastos.filter((g) => g.revisar === "tarjeta");
+  return pend.length ? `<div class="card alert-it rev"><b>💳 ${pend.length} pago(s) de tarjeta por confirmar</b>${pend.map((g) => `<div class="row"><span class="grow">${fdate(g.fecha)}${g.hora ? " " + esc(g.hora) : ""} · <b>${money(g.monto, g.moneda)}</b></span>
+    <button class="btn sm ok" data-act="rev-col" data-id="${g.id}">Colegio •${CFG.tarjetaColegio || "4274"}</button><button class="btn sm" data-act="rev-mia" data-id="${g.id}">Mi tarjeta</button></div>`).join("")}
+    <small class="muted">"Mi tarjeta" no se cuenta (sus compras ya están). "Colegio" va a Educación.</small></div>` : "";
 }
 
 // ---- Extractos (CSV / Excel / PDF / foto)
@@ -1657,6 +1679,8 @@ document.addEventListener("click", async (e) => {
     case "gmes": gastoMes = d.m; return render();
     case "gcat": gastoCat = d.c || null; render(); return window.scrollTo(0, 0);
     case "gpara": gastoPara = d.p || null; return render();
+    case "rev-col": await store.updAt(["users", S.me.email, "gastos"], d.id, { revisar: null, categoria: "Educación", tipo: "gasto", para: "hogar", comercio: `Colegio (pago tarjeta •${CFG.tarjetaColegio || "4274"})` }); return toast("Registrado en Educación 🎓");
+    case "rev-mia": await store.delAt(["users", S.me.email, "gastos"], d.id); return toast("Listo: no se cuenta doble");
     case "g-sms": return sheetSMS();
     case "g-new": return sheetGasto();
     case "gasto": return sheetGasto(d.id);
