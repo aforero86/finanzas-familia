@@ -118,11 +118,16 @@ function aCampos(o) {
 // Usa la misma lógica de lectura de SMS que la app (se actualiza sola cuando se mejora la app)
 function logica() {
   const cache = CacheService.getScriptCache();
-  let code = cache.get("logic");
-  if (!code) { code = UrlFetchApp.fetch(APP.logica).getContentText(); cache.put("logic", code, 21600); }
-  const root = {};
-  new Function("window", "module", code)(root, undefined);
-  return root.Logic;
+  const cargar = (fresco) => {
+    let code = fresco ? null : cache.get("logic");
+    if (!code) { code = UrlFetchApp.fetch(APP.logica + "?v=" + Date.now()).getContentText(); cache.put("logic", code, 3600); }
+    const root = {};
+    new Function("window", "module", code)(root, undefined);
+    return root.Logic;
+  };
+  let L = cargar(false);
+  if (!L.parseCorreo) L = cargar(true); // la copia guardada era vieja
+  return L;
 }
 
 function salida(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
