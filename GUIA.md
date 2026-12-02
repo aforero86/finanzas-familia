@@ -71,3 +71,10 @@ Sube los archivos nuevos al repositorio (reemplazando). Al abrirla con internet 
 - **Valores que cambian** (arriendo): en una obligación mensual o un pendiente mensual de Cuentas → "Cambiar el valor desde un mes". También puedes poner "Último mes" (fin del contrato).
 - **Sesión**: se inicia una sola vez por celular; queda abierta hasta "Cerrar sesión".
 - **Niños**: cuentas en pesos y dólares, quién guarda el dinero, metas, comprobantes, y el niño puede **pedir retiros** que un adulto aprueba.
+
+## 9. Carga automática de movimientos (SMS → app)
+- **Firebase:** usuario `robot@finanzas-familia.app` (Authentication). Las reglas le permiten SOLO crear movimientos en "Mis gastos" del administrador.
+- **Apps Script** (script.google.com, cuenta aforero86, proyecto "Robot Finanzas"): código en `automatizacion/robot-sms.gs`. Propiedades: `ROBOT_PASS` (contraseña del robot) y `CLAVE` (clave secreta). Publicado como Aplicación web (ejecutar como yo, acceso cualquiera).
+- **MacroDroid** (Samsung): disparador "SMS recibido que contiene DAVIVIENDA" → Petición HTTP POST a `URL/exec?k=CLAVE` con cuerpo `[sms_message]`. MacroDroid excluido del ahorro de batería.
+- La app clasifica lo que llega con tus reglas. Los pagos de tarjeta aparecen arriba en Gastos para confirmar: colegio •4274 (Educación) o tu tarjeta •8857 (no se cuenta).
+- Pendiente: lectura de correos de movimientos y extractos (Hotmail → reenvío a Gmail), útil fuera de Colombia.
