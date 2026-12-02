@@ -293,3 +293,11 @@ a.btn{display:inline-block;text-align:center}
 .imp-it .fx{margin-top:8px;padding:8px;font-size:14px}
 .mchip.pick{position:relative;white-space:nowrap;margin:0;display:inline-flex;align-items:center}
 .mchip.pick input{position:absolute;inset:0;opacity:0;margin:0;padding:0;cursor:pointer}
+.filt{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px}
+.filt button{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:8px 6px;font:inherit;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer}
+.filt button.on{background:var(--pri);color:#f7f1e3;border-color:var(--pri)}
+.crumb{display:flex;align-items:center;gap:10px;margin-bottom:10px}.crumb b{font-family:var(--serif);font-size:20px}
+.hero .split{display:flex;justify-content:center;gap:18px;margin-top:10px;padding-top:10px;border-top:1px solid rgba(200,169,106,.3);font-size:13px;color:var(--gold2)}
+.hero .split b{color:#f7f1e3;font-family:var(--serif);font-size:17px;margin-left:4px}
+.cat.tap{cursor:pointer}
+.pad-s{display:block;padding:8px 14px}

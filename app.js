@@ -2,7 +2,7 @@ import { createStore, ledgerId, buildRules, CATEGORIAS } from "./store.js";
 
 const CFG = window.APP_CONFIG;
 const L = window.Logic;
-const APP_VERSION = "1.7.6";
+const APP_VERSION = "1.8.0";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -428,7 +428,7 @@ const REGLAS_BASE = [
 function categorizar(comercio, subtipo) {
   const k = L.claveComercio(comercio), low = String(comercio || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "") + " ";
   const r = S.reglas.find((r) => k && (k === r.patron || k.startsWith(r.patron) || low.includes(r.patron)));
-  if (r) return { categoria: r.categoria, regla: true };
+  if (r) return { categoria: r.categoria, regla: true, ...(r.para ? { para: r.para } : {}) };
   if (subtipo === "retiro") return { categoria: "Retiros en efectivo" };
   if (subtipo === "transferencia") return { categoria: "Transferencias" };
   for (const [re, c] of REGLAS_BASE) if (re.test(low)) return { categoria: c };
@@ -436,33 +436,55 @@ function categorizar(comercio, subtipo) {
 }
 const conIdsUnicos = (arr) => { const n = {}; for (const g of arr) { const b = gastoId(g); n[b] = (n[b] || 0) + 1; g.id = n[b] > 1 ? `${b}-${n[b]}` : b; } return arr; };
 const gastoId = (g) => { let h = 0; for (const ch of `${g.fecha}|${Math.round(g.monto)}|${L.claveComercio(g.comercio)}|${g.tarjeta || ""}${g.hora ? "|" + g.hora : ""}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return "g" + g.fecha.replace(/-/g, "") + h.toString(36); };
-let gastoMes = null;
+let gastoMes = null, gastoCat = null, gastoPara = null;
+// Mío / Hogar: por defecto según la categoría; se puede cambiar por movimiento o por regla
+const CAT_HOGAR = ["Mercado", "Servicios del hogar", "Arriendo / vivienda", "Educación", "Hijos", "Hogar", "Mascotas", "Salud"];
+const paraDe = (g) => g.para || (CAT_HOGAR.includes(g.categoria) ? "hogar" : "mio");
+const PARA = { hogar: "🏠 Hogar", mio: "👤 Mío" };
 
 function viewGastos() {
   const meses = [...L.prevMonths(ym(today()), 5).reverse(), ym(today())];
   const mes = gastoMes || ym(today()), enCurso = mes === ym(today()), corte = enCurso ? +today().slice(8) : 31;
-  const st = L.gastoStats(S.gastos, mes, corte), cur = CFG.currencies[0];
+  const base = S.gastos.filter((g) => (!gastoPara || ((g.tipo || "gasto") === "gasto" && paraDe(g) === gastoPara)) && (!gastoCat || g.categoria === gastoCat));
+  const st = L.gastoStats(base, mes, corte), cur = CFG.currencies[0];
+  const stAll = L.gastoStats(S.gastos.filter((g) => !gastoCat || g.categoria === gastoCat), mes, corte);
+  const aporte = L.round(S.gastos.filter((g) => ym(g.fecha) === mes && (g.tipo || "gasto") === "gasto" && paraDe(g) === "hogar" && (!gastoCat || g.categoria === gastoCat)).reduce((a, g) => a + g.monto, 0));
   const maxCat = Math.max(1, ...st.categorias.map((c) => Math.max(c.total, c.promedio)));
   const chip = (v) => v == null ? `<span class="chip">nuevo</span>` : Math.abs(v) < 5 ? `<span class="chip">≈ igual</span>` : `<span class="chip ${v > 0 ? "up" : "down"}">${v > 0 ? "▲" : "▼"} ${Math.abs(Math.round(v))}%</span>`;
-  const lista = S.gastos.filter((g) => ym(g.fecha) === mes).sort((a, z) => z.fecha.localeCompare(a.fecha) || (z.creadoEn || 0) - (a.creadoEn || 0));
+  const lista = base.filter((g) => ym(g.fecha) === mes).sort((a, z) => gastoCat ? z.monto - a.monto : z.fecha.localeCompare(a.fecha) || (z.creadoEn || 0) - (a.creadoEn || 0));
+  // ¿Qué explica el cambio? comercios con más diferencia frente a su promedio de 3 meses
+  const prev3 = L.prevMonths(mes, 3);
+  const porCom = {};
+  for (const g of base.filter((x) => (x.tipo || "gasto") === "gasto")) {
+    const m = ym(g.fecha), k = g.comercio || "—";
+    if (m === mes && +g.fecha.slice(8) <= corte) (porCom[k] = porCom[k] || { act: 0, prev: 0 }).act += g.monto;
+    else if (prev3.includes(m) && +g.fecha.slice(8) <= corte) (porCom[k] = porCom[k] || { act: 0, prev: 0 }).prev += g.monto / 3;
+  }
+  const causas = Object.entries(porCom).map(([k, v]) => ({ k, d: L.round(v.act - v.prev), act: v.act })).filter((x) => Math.abs(x.d) > 1000).sort((a, b) => b.d - a.d);
+  const maxS = Math.max(1, ...st.serie.map((x) => x.total));
   return `${segGM("gastos")}
-    <section class="hero"><small>Mis gastos · ${mesNom(mes)}</small><div class="big">${money(st.total, cur)}</div>
-      <small class="muted">${st.n} movimiento(s)${st.variacion != null ? ` · ${st.variacion > 0 ? "▲" : "▼"} ${Math.abs(Math.round(st.variacion))}% vs ${mesNom(L.prevMonths(mes, 1)[0])}${enCurso ? ` al día ${corte}` : ""}` : ""}${st.ingresos ? ` · ingresos ${money(st.ingresos, cur)}` : ""}${st.ahorro ? ` · fuera de gastos (dólares, tesorería) ${money(st.ahorro, cur)}` : ""}</small></section>
+    ${gastoCat ? `<div class="crumb"><button class="btn sm" data-act="gcat" data-c="">‹ Todas las categorías</button><b>${CAT_G[gastoCat] || "🧾"} ${esc(gastoCat)}</b></div>` : ""}
+    <div class="seg3 filt">${[["", "Todo"], ["hogar", PARA.hogar], ["mio", PARA.mio]].map(([k, lb]) => `<button class="${(gastoPara || "") === k ? "on" : ""}" data-act="gpara" data-p="${k}">${lb}</button>`).join("")}</div>
+    <section class="hero"><small>${gastoCat ? esc(gastoCat) : gastoPara === "hogar" ? "Lo que pongo para la casa" : gastoPara === "mio" ? "Mis gastos personales" : "Mis gastos"} · ${mesNom(mes)}</small><div class="big">${money(st.total, cur)}</div>
+      <small class="muted">${st.n} movimiento(s)${st.variacion != null ? ` · ${st.variacion > 0 ? "▲" : "▼"} ${Math.abs(Math.round(st.variacion))}% vs ${mesNom(L.prevMonths(mes, 1)[0])}${enCurso ? ` al día ${corte}` : ""}` : ""}${st.ingresos ? ` · ingresos ${money(st.ingresos, cur)}` : ""}${st.ahorro && !gastoCat ? ` · fuera de gastos (dólares, tesorería) ${money(st.ahorro, cur)}` : ""}</small>
+      ${!gastoPara && stAll.total ? `<div class="split"><span>🏠 Hogar <b>${money(aporte, cur)}</b></span><span>👤 Mío <b>${money(L.round(stAll.total - aporte), cur)}</b></span></div>` : ""}</section>
     <div class="actions">
       <button class="btn primary" data-act="g-sms">📩 Pegar SMS</button>
       <label class="btn scan">📄 Extracto<input type="file" accept=".csv,.xlsx,.xls,.pdf,image/*" hidden data-extracto></label>
       <button class="btn" data-act="g-new">＋ A mano</button>
     </div>
     <div class="months">${meses.map((m) => `<button class="mchip ${m === mes ? "on" : ""}" data-act="gmes" data-m="${m}">${mesNom(m)}</button>`).join("")}<label class="mchip pick ${meses.includes(mes) ? "" : "on"}">📅 ${meses.includes(mes) ? "Otro mes" : mesNom(mes)}<input type="month" data-gmes value="${mes}"></label></div>
-    ${st.total ? `<h3 class="sec">¿En qué se me va?</h3>
-    <div class="card cats">${st.categorias.filter((c) => c.total > 0).map((c) => `<div class="cat">
+    ${st.total ? `${gastoCat ? "" : `<h3 class="sec">¿En qué se me va?</h3>`}
+    ${causas.length && (gastoCat || gastoPara) ? `<h3 class="sec">¿Qué explica el cambio?</h3><div class="card list">${causas.slice(0, 5).map((c) => `<div class="li"><span class="ic">${c.d > 0 ? "📈" : "📉"}</span><span class="grow"><b>${esc(c.k)}</b><small class="muted">${money(c.act, cur)} este mes</small></span><b class="${c.d > 0 ? "neg" : "pos"}">${c.d > 0 ? "+" : "−"}${money(Math.abs(c.d), cur)}</b></div>`).join("")}<small class="muted pad-s">Diferencia frente al promedio de los 3 meses anteriores${enCurso ? ` (al día ${corte})` : ""}.</small></div>` : ""}
+    ${gastoCat ? `<h3 class="sec">Últimos 6 meses</h3><div class="card chart"><div class="bars sm">${st.serie.map((x) => `<div class="bcol"><div class="bpair"><i class="${x.mes === mes ? "b2" : "b1"}" style="height:${(x.total / maxS) * 100}%;width:60%">${x.total ? `<em>${x.total >= 1e6 ? (x.total / 1e6).toFixed(1) + "M" : Math.round(x.total / 1e3) + "k"}</em>` : ""}</i></div><span>${mesNom(x.mes)}</span></div>`).join("")}</div></div>` : `
+    <div class="card cats">${st.categorias.filter((c) => c.total > 0).map((c) => `<div class="cat tap" data-act="gcat" data-c="${esc(c.categoria)}">
       <div class="row"><span class="ic">${CAT_G[c.categoria] || "🧾"}</span><span class="grow"><b>${esc(c.categoria)}</b></span><b>${money(c.total, cur)}</b>${chip(c.variacion)}</div>
       <div class="hbar"><i style="width:${(c.total / maxCat) * 100}%"></i>${c.promedio ? `<u style="left:${(c.promedio / maxCat) * 100}%"></u>` : ""}</div></div>`).join("")}
-      <small class="muted legend2"><u></u> línea = promedio de los 3 meses anteriores${enCurso ? ` (al día ${corte})` : ""}</small></div>
+      <small class="muted legend2"><u></u> línea = promedio de los 3 meses anteriores${enCurso ? ` (al día ${corte})` : ""} · toca una categoría para ver el detalle</small></div>`}
     <h3 class="sec">Dónde más gasto</h3>
     <div class="card list">${st.comercios.map((c) => `<div class="li"><span class="ic">${CAT_G[c.categoria] || "🧾"}</span><span class="grow"><b>${esc(c.comercio)}</b><small class="muted">${c.veces} ${c.veces === 1 ? "vez" : "veces"} · ${esc(c.categoria || "")}</small></span><b>${money(c.total, cur)}</b></div>`).join("")}</div>` :
     `<div class="card li muted center">Aún no hay gastos en ${mesNom(mes)}. Pega los SMS de Davivienda o carga un extracto 📩</div>`}
-    ${lista.length ? `<h3 class="sec">Movimientos (${lista.length})</h3><div class="card list">${lista.slice(0, 150).map((g) => `<div class="li tap" data-act="gasto" data-id="${g.id}"><span class="ic">${g.tipo === "ingreso" ? "💰" : CAT_G[g.categoria] || "🧾"}</span><span class="grow"><b>${esc(g.comercio)}</b><small class="muted">${fdate(g.fecha)} · ${esc(g.tipo === "ingreso" ? "Ingreso" : g.categoria)}${g.tipo === "ahorro" ? " · no cuenta como gasto" : ""}${g.tarjeta ? ` · •${esc(g.tarjeta)}` : ""}</small></span><b class="${g.tipo === "ingreso" ? "pos" : ""}">${g.tipo === "ingreso" ? "+" : ""}${money(g.monto, g.moneda || cur)}</b></div>`).join("")}</div>` : ""}
+    ${lista.length ? `<h3 class="sec">Movimientos (${lista.length})${gastoCat ? " · de mayor a menor" : ""}</h3><div class="card list">${lista.slice(0, 150).map((g) => `<div class="li tap" data-act="gasto" data-id="${g.id}"><span class="ic">${g.tipo === "ingreso" ? "💰" : CAT_G[g.categoria] || "🧾"}</span><span class="grow"><b>${esc(g.comercio)}</b><small class="muted">${fdate(g.fecha)} · ${esc(g.tipo === "ingreso" ? "Ingreso" : g.categoria)}${g.tipo === "ahorro" ? " · no cuenta como gasto" : (g.tipo || "gasto") === "gasto" ? ` · ${paraDe(g) === "hogar" ? "🏠" : "👤"}` : ""}${g.tarjeta ? ` · •${esc(g.tarjeta)}` : ""}</small></span><b class="${g.tipo === "ingreso" ? "pos" : ""}">${g.tipo === "ingreso" ? "+" : ""}${money(g.monto, g.moneda || cur)}</b></div>`).join("")}</div>` : ""}
     <div class="actions"><button class="btn" data-act="g-reglas">🧠 Reglas aprendidas (${S.reglas.length})</button></div>
     <p class="hint">🔒 Tus gastos son solo tuyos: nadie más de la familia los ve.<br>Tip: en el SMS del banco toca Compartir → Finanzas.</p>`;
 }
@@ -495,7 +517,7 @@ async function leerSMS(txt, fecha) {
 function sheetImport(rows, nota = "") {
   if (rows.length > 120) return sheetImportGrande(rows, nota);
   const ids = new Set(S.gastos.map((g) => g.id));
-  let items = rows.filter((r) => r.monto > 0 && r.fecha).map((r) => { const c = r.categoria && CATS.includes(r.categoria) ? { categoria: r.categoria } : categorizar(r.comercio, r.subtipo); const g = { ...r, moneda: r.moneda || CFG.currencies[0], tipo: r.tipo === "ingreso" ? "ingreso" : "gasto", categoria: c.categoria, auto: c.categoria }; return g; });
+  let items = rows.filter((r) => r.monto > 0 && r.fecha).map((r) => { const c = r.categoria && CATS.includes(r.categoria) ? { categoria: r.categoria, para: categorizar(r.comercio, r.subtipo).para } : categorizar(r.comercio, r.subtipo); const g = { ...r, ...(c.para ? { para: c.para } : {}), moneda: r.moneda || CFG.currencies[0], tipo: r.tipo === "ingreso" ? "ingreso" : "gasto", categoria: c.categoria, auto: c.categoria }; return g; });
   conIdsUnicos(items).forEach((g) => (g.dup = ids.has(g.id)));
   const w = sheet(`<h2>Revisa los movimientos</h2>
     <p class="muted small">${items.length} encontrados${items.filter((g) => g.dup).length ? ` · ${items.filter((g) => g.dup).length} ya estaban (desmarcados)` : ""}. ${nota} Corrige la categoría si hace falta: la app aprende para la próxima.</p>
@@ -537,9 +559,9 @@ function sheetImportGrande(rows, nota) {
       toast(`${nuevos.length} movimientos importados ✅`);
     });
 }
-async function saveRegla(patron, categoria) {
-  const ex = S.reglas.find((r) => r.patron === patron);
-  ex ? await store.updAt(["users", S.me.email, "reglas"], ex.id, { categoria }) : await store.addAt(["users", S.me.email, "reglas"], { patron, categoria });
+async function saveRegla(patron, categoria, para) {
+  const ex = S.reglas.find((r) => r.patron === patron), d = { categoria, ...(para ? { para } : {}) };
+  ex ? await store.updAt(["users", S.me.email, "reglas"], ex.id, d) : await store.addAt(["users", S.me.email, "reglas"], { patron, ...d });
 }
 
 function sheetGasto(id) {
@@ -549,21 +571,22 @@ function sheetGasto(id) {
     <label>Comercio / concepto<input name="comercio" required maxlength="50" value="${esc(g?.comercio || "")}"></label>
     <div class="row2"><label>Valor${moneyInput("monto", g?.monto || "")}</label><label>Fecha<input name="fecha" type="date" value="${g?.fecha || today()}"></label></div>
     <label>Categoría<select name="categoria">${CATS.map((c) => `<option ${c === (g?.categoria || "Otros") ? "selected" : ""}>${c}</option>`).join("")}</select></label>
-    ${g ? `<label class="chkline"><input type="checkbox" name="siempre" checked> Recordar esta categoría para "${esc(L.claveComercio(g.comercio) || g.comercio)}" y aplicarla a los anteriores</label>` : ""}
+    <div class="seg"><label><input type="radio" name="para" value="hogar" ${(g ? paraDe(g) : "mio") === "hogar" ? "checked" : ""}><span>${PARA.hogar}</span></label><label><input type="radio" name="para" value="mio" ${(g ? paraDe(g) : "mio") === "mio" ? "checked" : ""}><span>${PARA.mio}</span></label></div>
+    ${g ? `<label class="chkline"><input type="checkbox" name="siempre" checked> Recordar categoría y Mío/Hogar para "${esc(L.claveComercio(g.comercio) || g.comercio)}" y aplicarla a los anteriores</label>` : ""}
     ${g?.texto ? `<p class="muted small">SMS: ${esc(g.texto)}</p>` : ""}
     <button class="btn primary block">Guardar</button>${g ? `<button type="button" class="btn danger block" id="delG">Eliminar</button>` : ""}</form>`,
     async (v) => {
       const monto = L.round(num(v.monto)); if (monto <= 0) throw new Error("Valor inválido");
-      const data = { comercio: v.comercio.trim(), monto, fecha: v.fecha || today(), categoria: v.categoria, moneda: g?.moneda || CFG.currencies[0] };
+      const data = { comercio: v.comercio.trim(), monto, fecha: v.fecha || today(), categoria: v.categoria, moneda: g?.moneda || CFG.currencies[0], para: v.para };
       data.tipo = tipoDe({ tipo: v.tipo, categoria: v.categoria });
       const path = ["users", S.me.email, "gastos"];
       if (!g) { await store.addAt(path, { ...data, origen: "manual" }); toast("Gasto guardado"); return; }
       await store.updAt(path, g.id, data);
       const k = L.claveComercio(data.comercio);
-      if (v.siempre && k && data.categoria !== g.categoria) {
-        await saveRegla(k, data.categoria);
-        const otros = S.gastos.filter((x) => x.id !== g.id && L.claveComercio(x.comercio) === k && x.categoria !== data.categoria);
-        for (const x of otros) await store.updAt(path, x.id, { categoria: data.categoria, tipo: tipoDe({ tipo: x.tipo === "ingreso" ? "ingreso" : "gasto", categoria: data.categoria }) });
+      if (v.siempre && k && (data.categoria !== g.categoria || data.para !== paraDe(g))) {
+        await saveRegla(k, data.categoria, data.para);
+        const otros = S.gastos.filter((x) => x.id !== g.id && L.claveComercio(x.comercio) === k && (x.categoria !== data.categoria || paraDe(x) !== data.para));
+        for (const x of otros) await store.updAt(path, x.id, { categoria: data.categoria, para: data.para, tipo: tipoDe({ tipo: x.tipo === "ingreso" ? "ingreso" : "gasto", categoria: data.categoria }) });
         toast(`Aprendido 🧠 · ${otros.length} movimiento(s) más actualizados`);
       } else toast("Guardado");
     });
@@ -1565,7 +1588,7 @@ function viewPanel() {
 // ---------------- 6) Respaldo en Excel ----------------
 async function backupExcel() {
   const rows = { Cuentas: [], Obligaciones: [], Gastos: [], Metas: [], Ninos: [] };
-  for (const g of S.gastos) rows.Gastos.push({ Fecha: g.fecha, Tipo: g.tipo, Comercio: g.comercio, Categoria: g.categoria, Monto: g.monto, Tarjeta: g.tarjeta || "", Origen: g.origen || "" });
+  for (const g of S.gastos) rows.Gastos.push({ Fecha: g.fecha, Tipo: g.tipo, Comercio: g.comercio, Categoria: g.categoria, Monto: g.monto, Tarjeta: g.tarjeta || "", Origen: g.origen || "", Para: paraDe(g) === "hogar" ? "Hogar" : "Mío" });
   for (const m of allMetas()) { const p = L.metaPlan(m, today()); rows.Metas.push({ Meta: m.nombre, Objetivo: m.objetivo, Moneda: m.moneda, Fecha: m.fecha, Ahorrado: p.ahorrado, Mensual: p.mensual, Estado: p.estado, Familia: m._scope === "f" ? "sí" : "" }); }
   for (const a of CFG.adults) {
     if (a.id === S.me?.id) continue;
@@ -1612,6 +1635,8 @@ document.addEventListener("click", async (e) => {
     case "split": return sheetSplit();
     case "mes": mercadoMes = d.m; return render();
     case "gmes": gastoMes = d.m; return render();
+    case "gcat": gastoCat = d.c || null; render(); return window.scrollTo(0, 0);
+    case "gpara": gastoPara = d.p || null; return render();
     case "g-sms": return sheetSMS();
     case "g-new": return sheetGasto();
     case "gasto": return sheetGasto(d.id);
