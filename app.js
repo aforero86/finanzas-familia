@@ -2,7 +2,7 @@ import { createStore, ledgerId, buildRules, CATEGORIAS } from "./store.js";
 
 const CFG = window.APP_CONFIG;
 const L = window.Logic;
-const APP_VERSION = "1.9.1";
+const APP_VERSION = "1.10.0";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -437,13 +437,59 @@ function categorizar(comercio, subtipo) {
 }
 const conIdsUnicos = (arr) => { const n = {}; for (const g of arr) { const b = gastoId(g); n[b] = (n[b] || 0) + 1; g.id = n[b] > 1 ? `${b}-${n[b]}` : b; } return arr; };
 const gastoId = (g) => { let h = 0; for (const ch of `${g.fecha}|${Math.round(g.monto)}|${L.claveComercio(g.comercio)}|${g.tarjeta || ""}${g.hora ? "|" + g.hora : ""}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return "g" + g.fecha.replace(/-/g, "") + h.toString(36); };
-let gastoMes = null, gastoCat = null, gastoPara = null;
+let gastoMes = null, gastoCat = null, gastoPara = null, gastoVista = "mes", gastoAnio = null;
 // Mío / Hogar: por defecto según la categoría; se puede cambiar por movimiento o por regla
 const CAT_HOGAR = ["Mercado", "Servicios del hogar", "Arriendo / vivienda", "Educación", "Hijos", "Hogar", "Mascotas", "Salud"];
 const paraDe = (g) => g.para || (CAT_HOGAR.includes(g.categoria) ? "hogar" : "mio");
 const PARA = { hogar: "🏠 Hogar", mio: "👤 Mío" };
 
+const vistaSeg = () => `<div class="filt two">${[["mes", "📆 Mes"], ["anio", "📊 Año"]].map(([k, lb]) => `<button class="${gastoVista === k ? "on" : ""}" data-act="gvista" data-v="${k}">${lb}</button>`).join("")}</div>`;
+
+// Totalizador anual: total por rubro, promedio mensual y Hogar vs Mío
+function viewGastosAnio() {
+  const cur = CFG.currencies[0], hoy = today(), anioAct = +hoy.slice(0, 4);
+  const anios = [...new Set(S.gastos.map((g) => +(g.fecha || "").slice(0, 4)).filter(Boolean))].sort();
+  const anio = gastoAnio || anioAct;
+  const g = S.gastos.filter((x) => (x.tipo || "gasto") === "gasto" && (x.fecha || "").startsWith(anio + "-") && (!gastoPara || paraDe(x) === gastoPara) && (!gastoCat || x.categoria === gastoCat));
+  const todos = S.gastos.filter((x) => (x.tipo || "gasto") === "gasto" && (x.fecha || "").startsWith(anio + "-") && (!gastoCat || x.categoria === gastoCat));
+  // meses que cuentan para el promedio: desde el primer mes con datos hasta el último mes completo
+  const conDatos = S.gastos.filter((x) => (x.fecha || "").startsWith(anio + "-")).map((x) => +x.fecha.slice(5, 7));
+  const m0 = conDatos.length ? Math.min(...conDatos) : 1, mFin = anio < anioAct ? 12 : +hoy.slice(5, 7) - 1;
+  const nMeses = Math.max(1, mFin - m0 + 1);
+  const completo = (x) => anio < anioAct || +x.fecha.slice(5, 7) <= mFin;
+  const sum = (a) => L.round(a.reduce((s, x) => s + x.monto, 0));
+  const total = sum(g), prom = L.round(sum(g.filter(completo)) / nMeses);
+  const hogar = sum(todos.filter((x) => paraDe(x) === "hogar")), mio = L.round(sum(todos) - hogar);
+  const cats = {};
+  for (const x of g) { const k = x.categoria || "Otros", c = (cats[k] = cats[k] || { k, total: 0, comp: 0, hogar: 0, n: 0 }); c.total += x.monto; c.n++; if (completo(x)) c.comp += x.monto; if (paraDe(x) === "hogar") c.hogar += x.monto; }
+  const filas = Object.values(cats).sort((a, b) => b.total - a.total), maxC = Math.max(1, ...filas.map((c) => c.total));
+  const porMes = Array.from({ length: 12 }, (_, i) => ({ m: i + 1, t: sum(g.filter((x) => +x.fecha.slice(5, 7) === i + 1)) })), maxM = Math.max(1, ...porMes.map((x) => x.t));
+  const MES3 = ["E", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
+  const com = {};
+  for (const x of g) { const k = x.comercio || "—"; (com[k] = com[k] || { k, cat: x.categoria, n: 0, t: 0 }); com[k].n++; com[k].t += x.monto; }
+  const topCom = Object.values(com).sort((a, b) => b.t - a.t).slice(0, 8);
+  const k = (v) => v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : Math.round(v / 1e3) + "k";
+  return `${segGM("gastos")}${vistaSeg()}
+    <div class="months">${anios.map((a) => `<button class="mchip ${a === anio ? "on" : ""}" data-act="ganio" data-a="${a}">${a}</button>`).join("")}</div>
+    ${gastoCat ? `<div class="crumb"><button class="btn sm" data-act="gcat" data-c="">‹ Todos los rubros</button><b>${CAT_G[gastoCat] || "🧾"} ${esc(gastoCat)}</b></div>` : ""}
+    <div class="seg3 filt">${[["", "Todo"], ["hogar", PARA.hogar], ["mio", PARA.mio]].map(([kk, lb]) => `<button class="${(gastoPara || "") === kk ? "on" : ""}" data-act="gpara" data-p="${kk}">${lb}</button>`).join("")}</div>
+    <section class="hero"><small>${gastoCat ? esc(gastoCat) : gastoPara === "hogar" ? "Lo que pongo para la casa" : gastoPara === "mio" ? "Mis gastos personales" : "Mis gastos"} · ${anio}</small><div class="big">${money(total, cur)}</div>
+      <small class="muted">Promedio ${money(prom, cur)} / mes · ${nMeses} ${nMeses === 1 ? "mes completo" : "meses completos"}${anio === anioAct ? " (sin el mes en curso)" : ""}</small>
+      ${!gastoPara && total ? `<div class="split"><span>🏠 Hogar <b>${money(hogar, cur)}</b> · ${Math.round(hogar / Math.max(1, hogar + mio) * 100)}%</span><span>👤 Mío <b>${money(mio, cur)}</b></span></div>
+      <div class="split"><span>🏠 ${money(L.round(sum(todos.filter((x) => paraDe(x) === "hogar" && completo(x))) / nMeses), cur)}/mes</span><span>👤 ${money(L.round(sum(todos.filter((x) => paraDe(x) !== "hogar" && completo(x))) / nMeses), cur)}/mes</span></div>` : ""}</section>
+    ${total ? `<h3 class="sec">Mes a mes</h3><div class="card chart"><div class="bars sm">${porMes.filter((x) => x.m >= m0).map((x) => `<div class="bcol"><div class="bpair"><i class="${x.m === +hoy.slice(5, 7) && anio === anioAct ? "b2" : "b1"}" style="height:${(x.t / maxM) * 100}%;width:60%">${x.t ? `<em>${k(x.t)}</em>` : ""}</i></div><span>${MES3[x.m - 1]}</span></div>`).join("")}</div></div>
+    ${gastoCat ? "" : `<h3 class="sec">Por rubro</h3>
+    <div class="card cats">${filas.map((c) => `<div class="cat tap" data-act="gcat" data-c="${esc(c.k)}">
+      <div class="row"><span class="ic">${CAT_G[c.k] || "🧾"}</span><span class="grow"><b>${esc(c.k)}</b><small class="muted">${money(L.round(c.comp / nMeses), cur)}/mes · ${Math.round(c.total / Math.max(1, total) * 100)}%${!gastoPara && c.hogar && c.hogar < c.total ? ` · 🏠 ${Math.round(c.hogar / c.total * 100)}%` : ""}</small></span><b>${money(L.round(c.total), cur)}</b></div>
+      <div class="hbar"><i style="width:${(c.total / maxC) * 100}%"></i></div></div>`).join("")}
+      <small class="muted legend2">Total del año · promedio por mes completo · toca un rubro para ver el detalle</small></div>`}
+    <h3 class="sec">Dónde más gasto en ${anio}</h3>
+    <div class="card list">${topCom.map((c) => `<div class="li"><span class="ic">${CAT_G[c.cat] || "🧾"}</span><span class="grow"><b>${esc(c.k)}</b><small class="muted">${c.n} ${c.n === 1 ? "vez" : "veces"} · ${esc(c.cat || "")}</small></span><b>${money(L.round(c.t), cur)}</b></div>`).join("")}</div>`
+    : `<div class="card li muted center">No hay gastos en ${anio}.</div>`}`;
+}
+
 function viewGastos() {
+  if (gastoVista === "anio") return viewGastosAnio();
   const meses = [...L.prevMonths(ym(today()), 5).reverse(), ym(today())];
   const mes = gastoMes || ym(today()), enCurso = mes === ym(today()), corte = enCurso ? +today().slice(8) : 31;
   const base = S.gastos.filter((g) => (!gastoPara || ((g.tipo || "gasto") === "gasto" && paraDe(g) === gastoPara)) && (!gastoCat || g.categoria === gastoCat));
@@ -463,7 +509,7 @@ function viewGastos() {
   }
   const causas = Object.entries(porCom).map(([k, v]) => ({ k, d: L.round(v.act - v.prev), act: v.act })).filter((x) => Math.abs(x.d) > 1000).sort((a, b) => b.d - a.d);
   const maxS = Math.max(1, ...st.serie.map((x) => x.total));
-  return `${segGM("gastos")}
+  return `${segGM("gastos")}${vistaSeg()}
     ${bannerRevisar()}
     ${gastoCat ? `<div class="crumb"><button class="btn sm" data-act="gcat" data-c="">‹ Todas las categorías</button><b>${CAT_G[gastoCat] || "🧾"} ${esc(gastoCat)}</b></div>` : ""}
     <div class="seg3 filt">${[["", "Todo"], ["hogar", PARA.hogar], ["mio", PARA.mio]].map(([k, lb]) => `<button class="${(gastoPara || "") === k ? "on" : ""}" data-act="gpara" data-p="${k}">${lb}</button>`).join("")}</div>
@@ -1686,6 +1732,8 @@ document.addEventListener("click", async (e) => {
     case "gmes": gastoMes = d.m; return render();
     case "gcat": gastoCat = d.c || null; render(); return window.scrollTo(0, 0);
     case "gpara": gastoPara = d.p || null; return render();
+    case "gvista": gastoVista = d.v; return render();
+    case "ganio": gastoAnio = +d.a; return render();
     case "rev-col": await store.updAt(["users", S.me.email, "gastos"], d.id, { revisar: null, categoria: "Educación", tipo: "gasto", para: "hogar", comercio: `Colegio (pago tarjeta •${CFG.tarjetaColegio || "4274"})` }); return toast("Registrado en Educación 🎓");
     case "rev-mia": await store.delAt(["users", S.me.email, "gastos"], d.id); return toast("Listo: no se cuenta doble");
     case "g-sms": return sheetSMS();
