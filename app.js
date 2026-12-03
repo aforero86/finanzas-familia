@@ -401,7 +401,7 @@ function celebrateMsg(t1, t2) {
 }
 
 // ---------------- Mis gastos (privados de cada persona) ----------------
-const CAT_G = { "Mercado": "🛒", "Restaurantes y domicilios": "🍽️", "Gasolina": "⛽", "Transporte": "🚕", "Vehículo": "🚗", "Servicios del hogar": "💡", "Arriendo / vivienda": "🏠", "Salud": "💊", "Educación": "🎓", "Hijos": "🧒", "Hogar": "🛋️", "Créditos y seguros": "📑", "Ropa y cuidado": "👕", "Entretenimiento": "🎬", "Suscripciones": "📺", "Tecnología y compras online": "📱", "Viajes": "✈️", "Mascotas": "🐾", "Regalos": "🎁", "Impuestos y bancos": "🏦", "Transferencias": "🔁", "Compra de dólares": "💲", "Tesorería (dinero de terceros)": "⚽", "Retiros en efectivo": "💵", "Otros": "🧾" };
+const CAT_G = { "Mercado": "🛒", "Restaurantes y domicilios": "🍽️", "Gasolina": "⛽", "Transporte": "🚕", "Vehículo": "🚗", "Servicios del hogar": "💡", "Arriendo / vivienda": "🏠", "Salud": "💊", "Educación": "🎓", "Hijos": "🧒", "Hogar": "🛋️", "Créditos y seguros": "📑", "Ropa y cuidado": "👕", "Entretenimiento": "🎬", "Suscripciones": "📺", "Tecnología y compras online": "📱", "Viajes": "✈️", "Mascotas": "🐾", "Regalos": "🎁", "Impuestos y bancos": "🏦", "Transferencias": "🔁", "Compra de dólares": "💲", "Tesorería (dinero de terceros)": "⚽", "Retiros en efectivo": "💵", "Por identificar": "❓", "Otros": "🧾" };
 const CATS = Object.keys(CAT_G);
 const CAT_AHORRO = ["Compra de dólares", "Tesorería (dinero de terceros)"]; // no cuentan como gasto: son plata tuya en otro lado
 const tipoDe = (g) => CAT_AHORRO.includes(g.categoria) ? "ahorro" : g.tipo === "ingreso" || g.sentido === "entra" ? "ingreso" : "gasto";
@@ -409,7 +409,7 @@ const guardable = (g) => ({ ...g, tipo: tipoDe(g), ...(g.tipo === "ingreso" || g
 const REGLAS_BASE = [
   [/pexto|arq /, "Compra de dólares"],
   [/terpel|primax|texaco|esso|biomax|mobil|zeuss|petrobras|gulf|eds |estacion de servicio/, "Gasolina"],
-  [/mercado ?pago.{0,15}$/, "Otros"],
+  [/mercado ?pago/, "Tecnología y compras online"],
   [/exito|carulla|d1|ara |jeronimo|olimpica|jumbo|metro |makro|pricesmart|surtimax|colsubsidio|euro supermercado|supermercado|fruver|abarroteria/, "Mercado"],
   [/rappi|ifood|didi.{0,4}food|restaurante|crepes|frisby|kfc|mcdonald|burger|el corral|juan valdez|starbucks|tostao|pizza|sushi|panaderia|wolvesto|dunkin|burguer|buffalo|heladeria|cafe |bar y cocina/, "Restaurantes y domicilios"],
   [/uber|didi|cabify|indriver|taxi|transmilenio|tullave|peaje|parqueadero|park|parquead|si parq|metropolis/, "Transporte"],
