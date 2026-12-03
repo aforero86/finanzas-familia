@@ -307,3 +307,36 @@ a.btn{display:inline-block;text-align:center}
 .rev .row{display:flex;align-items:center;gap:6px;margin-top:8px}
 
 .buscar{width:100%;box-sizing:border-box;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:11px 14px;font:inherit;font-size:15px;margin:4px 0 10px;color:inherit}
+
+/* ===== Tema rosa ===== */
+body[data-tema="rosa"]{--bg:#fbf4f2;--card:#fffaf9;--ink:#3a1d28;--muted:#8f7880;--line:#f0dfdb;--pri:#5c2638;--gold:#d4a08a;--gold2:#f1d9cf}
+body[data-tema="rosa"] .hero,body[data-tema="rosa"] .cel-card{background:radial-gradient(120% 140% at 85% -10%,#8e4a63 0%,#5c2638 55%,#3a1422 100%);border-color:#d4a08a}
+body[data-tema="rosa"] .hero .big,body[data-tema="rosa"] .hero .split b,body[data-tema="rosa"] .cel-card{color:#fdf1ec}
+body[data-tema="rosa"] .btn.primary,body[data-tema="rosa"] .b1,body[data-tema="rosa"] .bank .actions .btn.primary{background:linear-gradient(180deg,#8e4a63,#5c2638);border-color:#5c2638;color:#fdf1ec}
+body[data-tema="rosa"] .seg input:checked+span,body[data-tema="rosa"] .mchip.on,body[data-tema="rosa"] .filt button.on{color:#fdf1ec}
+body[data-tema="rosa"] .crest{background:radial-gradient(circle at 30% 25%,#8e4a63,#5c2638)}
+body[data-tema="rosa"] .tb{color:#5c2638}
+body[data-tema="rosa"] .av{background:#f8e8e3}
+body[data-tema="rosa"] .bank-top{background:radial-gradient(120% 120% at 90% 0%,color-mix(in srgb,var(--kc) 55%,#5c2638) 0%,#5c2638 60%,#3a1422 100%)}
+
+/* ===== Tema esmeralda ===== */
+body[data-tema="esmeralda"]{--bg:#f3f6f2;--card:#fcfdfb;--ink:#14302a;--muted:#6f8580;--line:#dfe8e2;--pri:#0f3b33;--gold:#c9a96a;--gold2:#e6dab8}
+body[data-tema="esmeralda"] .hero,body[data-tema="esmeralda"] .cel-card{background:radial-gradient(120% 140% at 85% -10%,#1f6355 0%,#0f3b33 55%,#082520 100%);border-color:#c9a96a}
+body[data-tema="esmeralda"] .hero .big,body[data-tema="esmeralda"] .hero .split b,body[data-tema="esmeralda"] .cel-card{color:#f4efe0}
+body[data-tema="esmeralda"] .btn.primary,body[data-tema="esmeralda"] .b1,body[data-tema="esmeralda"] .bank .actions .btn.primary{background:linear-gradient(180deg,#1f6355,#0f3b33);border-color:#0f3b33;color:#f4efe0}
+body[data-tema="esmeralda"] .seg input:checked+span,body[data-tema="esmeralda"] .mchip.on,body[data-tema="esmeralda"] .filt button.on{color:#f4efe0}
+body[data-tema="esmeralda"] .crest{background:radial-gradient(circle at 30% 25%,#1f6355,#0f3b33)}
+body[data-tema="esmeralda"] .tb{color:#0f3b33}
+body[data-tema="esmeralda"] .av{background:#e8f0ea}
+body[data-tema="esmeralda"] .bank-top{background:radial-gradient(120% 120% at 90% 0%,color-mix(in srgb,var(--kc) 55%,#0f3b33) 0%,#0f3b33 60%,#082520 100%)}
+
+/* ===== Tema milan ===== */
+body[data-tema="milan"]{--bg:#f6f4f0;--card:#ffffff;--ink:#1a1a1a;--muted:#7a7670;--line:#e7e3dc;--pri:#1a1a1a;--gold:#b8a27a;--gold2:#e4dacb}
+body[data-tema="milan"] .hero,body[data-tema="milan"] .cel-card{background:radial-gradient(120% 140% at 85% -10%,#3a3835 0%,#1a1a1a 55%,#0a0a0a 100%);border-color:#b8a27a}
+body[data-tema="milan"] .hero .big,body[data-tema="milan"] .hero .split b,body[data-tema="milan"] .cel-card{color:#f7f3ea}
+body[data-tema="milan"] .btn.primary,body[data-tema="milan"] .b1,body[data-tema="milan"] .bank .actions .btn.primary{background:linear-gradient(180deg,#3a3835,#1a1a1a);border-color:#1a1a1a;color:#f7f3ea}
+body[data-tema="milan"] .seg input:checked+span,body[data-tema="milan"] .mchip.on,body[data-tema="milan"] .filt button.on{color:#f7f3ea}
+body[data-tema="milan"] .crest{background:radial-gradient(circle at 30% 25%,#3a3835,#1a1a1a)}
+body[data-tema="milan"] .tb{color:#1a1a1a}
+body[data-tema="milan"] .av{background:#efebe4}
+body[data-tema="milan"] .bank-top{background:radial-gradient(120% 120% at 90% 0%,color-mix(in srgb,var(--kc) 55%,#1a1a1a) 0%,#1a1a1a 60%,#0a0a0a 100%)}

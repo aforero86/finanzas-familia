@@ -2,7 +2,7 @@ import { createStore, ledgerId, buildRules, CATEGORIAS } from "./store.js";
 
 const CFG = window.APP_CONFIG;
 const L = window.Logic;
-const APP_VERSION = "1.11.0";
+const APP_VERSION = "1.12.0";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -106,6 +106,14 @@ function subscribeAll() {
 
 // ---------------- Render ----------------
 let renderQueued = false;
+// Tema de colores: cada persona elige el suyo (se guarda en su celular)
+const TEMAS = { clasico: "🌊 Montecarlo (azul y oro)", rosa: "🌸 Riviera rosé (rosa y oro rosa)", esmeralda: "🌿 Lago de Como (esmeralda)", milan: "🤍 Milán (marfil y negro)" };
+const temaKey = () => "ff_tema_" + (S.user?.email || "");
+const temaActual = () => { try { return localStorage.getItem(temaKey()) || "clasico"; } catch { return "clasico"; } };
+function aplicarTema() {
+  const t = temaActual(); document.body.dataset.tema = t;
+  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = { clasico: "#0b1f3a", rosa: "#4a1f30", esmeralda: "#0c2b25", milan: "#1a1a1a" }[t] || "#0b1f3a";
+}
 function render() {
   if (renderQueued) return; renderQueued = true;
   requestAnimationFrame(() => { renderQueued = false; draw(); });
@@ -114,6 +122,7 @@ function draw() {
   const scroll = window.scrollY;
   if (!S.user) { document.body.className = "theme-adult"; app.innerHTML = viewLogin(); return; }
   if (!S.me) { app.innerHTML = viewNoProfile(); return; }
+  aplicarTema();
   if (S.needsVerify) { app.innerHTML = viewVerify(); return; }
   const r = location.hash.replace(/^#\/?/, "").split("/");
   if (S.kind === "kid") { document.body.className = "theme-bank"; app.innerHTML = viewKid(S.me.id); }
@@ -221,6 +230,7 @@ function viewHome(tab) {
       ${S.me.email === ADMIN ? `<button class="btn primary block" data-act="invite">＋ Invitar a un familiar</button>` : `<p class="hint">Solo ${esc(adultByEmail(ADMIN)?.nombre || "el administrador")} puede invitar miembros.</p>`}
       <h3 class="sec">Ajustes</h3>
       <div class="stack">
+        <label>🎨 Colores de mi app<select data-tema-sel>${Object.entries(TEMAS).map(([k, v]) => `<option value="${k}" ${temaActual() === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
         <button class="btn block" data-act="backup">📗 Descargar respaldo en Excel</button>
         ${deferredInstall ? `<button class="btn primary block" data-act="install">📲 Instalar app</button>` : `<button class="btn block" data-act="install-help">📲 Cómo instalar en el celular</button>`}
         ${"Notification" in window && Notification.permission !== "granted" ? `<button class="btn block" data-act="notif">🔔 Activar avisos del celular</button>` : ""}
@@ -1795,6 +1805,7 @@ document.addEventListener("click", async (e) => {
 });
 document.addEventListener("change", (e) => {
   if (e.target.matches("[data-scan]") && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ""; scanReceipt(f); }
+  if (e.target.matches("[data-tema-sel]")) { try { localStorage.setItem(temaKey(), e.target.value); } catch {} aplicarTema(); toast("Colores cambiados ✨"); }
   if (e.target.matches("[data-gmes]") && e.target.value) { gastoMes = e.target.value; render(); }
   if (e.target.matches("[data-extracto]") && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ""; leerExtracto(f); }
 });
