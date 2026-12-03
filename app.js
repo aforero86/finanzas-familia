@@ -2,7 +2,7 @@ import { createStore, ledgerId, buildRules, CATEGORIAS } from "./store.js";
 
 const CFG = window.APP_CONFIG;
 const L = window.Logic;
-const APP_VERSION = "1.10.0";
+const APP_VERSION = "1.10.1";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -441,7 +441,7 @@ const conIdsUnicos = (arr) => { const n = {}; for (const g of arr) { const b = g
 const gastoId = (g) => { let h = 0; for (const ch of `${g.fecha}|${Math.round(g.monto)}|${L.claveComercio(g.comercio)}|${g.tarjeta || ""}${g.hora ? "|" + g.hora : ""}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return "g" + g.fecha.replace(/-/g, "") + h.toString(36); };
 let gastoMes = null, gastoCat = null, gastoPara = null, gastoVista = "mes", gastoAnio = null;
 // Mío / Hogar: por defecto según la categoría; se puede cambiar por movimiento o por regla
-const CAT_HOGAR = ["Mercado", "Servicios del hogar", "Arriendo / vivienda", "Educación", "Hijos", "Hogar", "Mascotas", "Salud"];
+const CAT_HOGAR = ["Mercado", "Servicios del hogar", "Arriendo / vivienda", "Educación", "Hijos", "Hogar", "Mascotas", "Salud", "Viajes"];
 const paraDe = (g) => g.para || (CAT_HOGAR.includes(g.categoria) ? "hogar" : "mio");
 const PARA = { hogar: "🏠 Hogar", mio: "👤 Mío" };
 
@@ -523,7 +523,7 @@ function viewGastos() {
       <label class="btn scan">📄 Extracto<input type="file" accept=".csv,.xlsx,.xls,.pdf,image/*" hidden data-extracto></label>
       <button class="btn" data-act="g-new">＋ A mano</button>
     </div>
-    <div class="months">${meses.map((m) => `<button class="mchip ${m === mes ? "on" : ""}" data-act="gmes" data-m="${m}">${mesNom(m)}</button>`).join("")}<label class="mchip pick ${meses.includes(mes) ? "" : "on"}">📅 ${meses.includes(mes) ? "Otro mes" : mesNom(mes)}<input type="month" data-gmes value="${mes}"></label></div>
+    <div class="months">${meses.map((m) => `<button class="mchip ${m === mes ? "on" : ""}" data-act="gmes" data-m="${m}">${mesNom(m)}</button>`).join("")}<label class="mchip pick ${meses.includes(mes) ? "" : "on"}">📅 ${meses.includes(mes) ? "Otro mes" : mesNom(mes)}<select data-gmes>${[...new Set(S.gastos.map((g) => ym(g.fecha)).filter(Boolean))].sort().reverse().map((m) => `<option value="${m}" ${m === mes ? "selected" : ""}>${mesNom(m)} ${m.slice(0, 4)}</option>`).join("")}</select></label></div>
     ${st.total ? `${gastoCat ? "" : `<h3 class="sec">¿En qué se me va?</h3>`}
     ${causas.length && (gastoCat || gastoPara) ? `<h3 class="sec">¿Qué explica el cambio?</h3><div class="card list">${causas.slice(0, 5).map((c) => `<div class="li"><span class="ic">${c.d > 0 ? "📈" : "📉"}</span><span class="grow"><b>${esc(c.k)}</b><small class="muted">${money(c.act, cur)} este mes</small></span><b class="${c.d > 0 ? "neg" : "pos"}">${c.d > 0 ? "+" : "−"}${money(Math.abs(c.d), cur)}</b></div>`).join("")}<small class="muted pad-s">Diferencia frente al promedio de los 3 meses anteriores${enCurso ? ` (al día ${corte})` : ""}.</small></div>` : ""}
     ${gastoCat ? `<h3 class="sec">Últimos 6 meses</h3><div class="card chart"><div class="bars sm">${st.serie.map((x) => `<div class="bcol"><div class="bpair"><i class="${x.mes === mes ? "b2" : "b1"}" style="height:${(x.total / maxS) * 100}%;width:60%">${x.total ? `<em>${x.total >= 1e6 ? (x.total / 1e6).toFixed(1) + "M" : Math.round(x.total / 1e3) + "k"}</em>` : ""}</i></div><span>${mesNom(x.mes)}</span></div>`).join("")}</div></div>` : `

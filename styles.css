@@ -292,7 +292,7 @@ a.btn{display:inline-block;text-align:center}
 .tabs a{font-size:10px}
 .imp-it .fx{margin-top:8px;padding:8px;font-size:14px}
 .mchip.pick{position:relative;white-space:nowrap;margin:0;display:inline-flex;align-items:center}
-.mchip.pick input{position:absolute;inset:0;opacity:0;margin:0;padding:0;cursor:pointer}
+.mchip.pick input,.mchip.pick select{position:absolute;inset:0;opacity:0;margin:0;padding:0;cursor:pointer}
 .filt{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px}
 .filt.two{grid-template-columns:1fr 1fr}
 .filt button{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:8px 6px;font:inherit;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer}
