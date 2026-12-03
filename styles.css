@@ -305,3 +305,5 @@ a.btn{display:inline-block;text-align:center}
 .chkline.rep{background:#f6efe0;border:1px solid var(--gold2);border-radius:12px;padding:10px;margin-top:10px}
 .rev{border-color:var(--gold);background:#fbf6ea}
 .rev .row{display:flex;align-items:center;gap:6px;margin-top:8px}
+
+.buscar{width:100%;box-sizing:border-box;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:11px 14px;font:inherit;font-size:15px;margin:4px 0 10px;color:inherit}

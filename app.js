@@ -2,7 +2,7 @@ import { createStore, ledgerId, buildRules, CATEGORIAS } from "./store.js";
 
 const CFG = window.APP_CONFIG;
 const L = window.Logic;
-const APP_VERSION = "1.10.1";
+const APP_VERSION = "1.11.0";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -445,7 +445,19 @@ const CAT_HOGAR = ["Mercado", "Servicios del hogar", "Arriendo / vivienda", "Edu
 const paraDe = (g) => g.para || (CAT_HOGAR.includes(g.categoria) ? "hogar" : "mio");
 const PARA = { hogar: "🏠 Hogar", mio: "👤 Mío" };
 
-const vistaSeg = () => `<div class="filt two">${[["mes", "📆 Mes"], ["anio", "📊 Año"]].map(([k, lb]) => `<button class="${gastoVista === k ? "on" : ""}" data-act="gvista" data-v="${k}">${lb}</button>`).join("")}</div>`;
+let gastoBuscar = "";
+const normTxt = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+function resultadosBusqueda(q) {
+  const cur = CFG.currencies[0], t = normTxt(q).trim();
+  if (!t) return "";
+  const n = t.replace(/[.$\s]/g, ""), esNum = /^\d{3,}$/.test(n);
+  const r = S.gastos.filter((g) => esNum ? String(Math.round(g.monto)).includes(n) : normTxt(`${g.comercio} ${g.categoria} ${g.nota || ""} ${g.tarjeta || ""}`).includes(t)).sort((a, z) => z.fecha.localeCompare(a.fecha));
+  const tot = L.round(r.filter((g) => (g.tipo || "gasto") === "gasto").reduce((a, g) => a + g.monto, 0));
+  return r.length ? `<div class="card list"><small class="muted pad-s">${r.length} resultado(s)${tot ? ` · gastos ${money(tot, cur)}` : ""} · toca uno para editarlo</small>${r.slice(0, 100).map((g) => `<div class="li tap" data-act="gasto" data-id="${g.id}"><span class="ic">${g.tipo === "ingreso" ? "💰" : CAT_G[g.categoria] || "🧾"}</span><span class="grow"><b>${esc(g.comercio)}</b><small class="muted">${fdate(g.fecha)} · ${esc(g.categoria || "")}${(g.tipo || "gasto") === "gasto" ? ` · ${paraDe(g) === "hogar" ? "🏠" : "👤"}` : ""}${g.tarjeta ? ` · •${esc(g.tarjeta)}` : ""}</small></span><b class="${g.tipo === "ingreso" ? "pos" : ""}">${g.tipo === "ingreso" ? "+" : ""}${money(g.monto, g.moneda || cur)}</b></div>`).join("")}</div>`
+    : `<div class="card li muted center">Nada con "${esc(q)}"</div>`;
+}
+const buscador = () => `<input class="buscar" type="search" data-gbuscar placeholder="🔎 Buscar gasto: comercio, categoría o valor" value="${esc(gastoBuscar)}"><div id="gres">${resultadosBusqueda(gastoBuscar)}</div>`;
+const vistaSeg = () => `${buscador()}<div class="filt two">${[["mes", "📆 Mes"], ["anio", "📊 Año"]].map(([k, lb]) => `<button class="${gastoVista === k ? "on" : ""}" data-act="gvista" data-v="${k}">${lb}</button>`).join("")}</div>`;
 
 // Totalizador anual: total por rubro, promedio mensual y Hogar vs Mío
 function viewGastosAnio() {
@@ -471,7 +483,7 @@ function viewGastosAnio() {
   for (const x of g) { const k = x.comercio || "—"; (com[k] = com[k] || { k, cat: x.categoria, n: 0, t: 0 }); com[k].n++; com[k].t += x.monto; }
   const topCom = Object.values(com).sort((a, b) => b.t - a.t).slice(0, 8);
   const k = (v) => v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : Math.round(v / 1e3) + "k";
-  return `${segGM("gastos")}${vistaSeg()}
+  return `${segGM("gastos")}${vistaSeg()}<div id="gmain" ${gastoBuscar ? "hidden" : ""}>
     <div class="months">${anios.map((a) => `<button class="mchip ${a === anio ? "on" : ""}" data-act="ganio" data-a="${a}">${a}</button>`).join("")}</div>
     ${gastoCat ? `<div class="crumb"><button class="btn sm" data-act="gcat" data-c="">‹ Todos los rubros</button><b>${CAT_G[gastoCat] || "🧾"} ${esc(gastoCat)}</b></div>` : ""}
     <div class="seg3 filt">${[["", "Todo"], ["hogar", PARA.hogar], ["mio", PARA.mio]].map(([kk, lb]) => `<button class="${(gastoPara || "") === kk ? "on" : ""}" data-act="gpara" data-p="${kk}">${lb}</button>`).join("")}</div>
@@ -486,8 +498,8 @@ function viewGastosAnio() {
       <div class="hbar"><i style="width:${(c.total / maxC) * 100}%"></i></div></div>`).join("")}
       <small class="muted legend2">Total del año · promedio por mes completo · toca un rubro para ver el detalle</small></div>`}
     <h3 class="sec">Dónde más gasto en ${anio}</h3>
-    <div class="card list">${topCom.map((c) => `<div class="li"><span class="ic">${CAT_G[c.cat] || "🧾"}</span><span class="grow"><b>${esc(c.k)}</b><small class="muted">${c.n} ${c.n === 1 ? "vez" : "veces"} · ${esc(c.cat || "")}</small></span><b>${money(L.round(c.t), cur)}</b></div>`).join("")}</div>`
-    : `<div class="card li muted center">No hay gastos en ${anio}.</div>`}`;
+    <div class="card list">${topCom.map((c) => `<div class="li tap" data-act="gbus" data-q="${esc(c.k)}"><span class="ic">${CAT_G[c.cat] || "🧾"}</span><span class="grow"><b>${esc(c.k)}</b><small class="muted">${c.n} ${c.n === 1 ? "vez" : "veces"} · ${esc(c.cat || "")}</small></span><b>${money(L.round(c.t), cur)}</b></div>`).join("")}</div>`
+    : `<div class="card li muted center">No hay gastos en ${anio}.</div>`}</div>`;
 }
 
 function viewGastos() {
@@ -511,7 +523,7 @@ function viewGastos() {
   }
   const causas = Object.entries(porCom).map(([k, v]) => ({ k, d: L.round(v.act - v.prev), act: v.act })).filter((x) => Math.abs(x.d) > 1000).sort((a, b) => b.d - a.d);
   const maxS = Math.max(1, ...st.serie.map((x) => x.total));
-  return `${segGM("gastos")}${vistaSeg()}
+  return `${segGM("gastos")}${vistaSeg()}<div id="gmain" ${gastoBuscar ? "hidden" : ""}>
     ${bannerRevisar()}
     ${gastoCat ? `<div class="crumb"><button class="btn sm" data-act="gcat" data-c="">‹ Todas las categorías</button><b>${CAT_G[gastoCat] || "🧾"} ${esc(gastoCat)}</b></div>` : ""}
     <div class="seg3 filt">${[["", "Todo"], ["hogar", PARA.hogar], ["mio", PARA.mio]].map(([k, lb]) => `<button class="${(gastoPara || "") === k ? "on" : ""}" data-act="gpara" data-p="${k}">${lb}</button>`).join("")}</div>
@@ -532,11 +544,11 @@ function viewGastos() {
       <div class="hbar"><i style="width:${(c.total / maxCat) * 100}%"></i>${c.promedio ? `<u style="left:${(c.promedio / maxCat) * 100}%"></u>` : ""}</div></div>`).join("")}
       <small class="muted legend2"><u></u> línea = promedio de los 3 meses anteriores${enCurso ? ` (al día ${corte})` : ""} · toca una categoría para ver el detalle</small></div>`}
     <h3 class="sec">Dónde más gasto</h3>
-    <div class="card list">${st.comercios.map((c) => `<div class="li"><span class="ic">${CAT_G[c.categoria] || "🧾"}</span><span class="grow"><b>${esc(c.comercio)}</b><small class="muted">${c.veces} ${c.veces === 1 ? "vez" : "veces"} · ${esc(c.categoria || "")}</small></span><b>${money(c.total, cur)}</b></div>`).join("")}</div>` :
+    <div class="card list">${st.comercios.map((c) => `<div class="li tap" data-act="gbus" data-q="${esc(c.comercio)}"><span class="ic">${CAT_G[c.categoria] || "🧾"}</span><span class="grow"><b>${esc(c.comercio)}</b><small class="muted">${c.veces} ${c.veces === 1 ? "vez" : "veces"} · ${esc(c.categoria || "")}</small></span><b>${money(c.total, cur)}</b></div>`).join("")}</div>` :
     `<div class="card li muted center">Aún no hay gastos en ${mesNom(mes)}. Pega los SMS de Davivienda o carga un extracto 📩</div>`}
     ${lista.length ? `<h3 class="sec">Movimientos (${lista.length})${gastoCat ? " · de mayor a menor" : ""}</h3><div class="card list">${lista.slice(0, 150).map((g) => `<div class="li tap" data-act="gasto" data-id="${g.id}"><span class="ic">${g.tipo === "ingreso" ? "💰" : CAT_G[g.categoria] || "🧾"}</span><span class="grow"><b>${esc(g.comercio)}</b><small class="muted">${fdate(g.fecha)} · ${esc(g.tipo === "ingreso" ? "Ingreso" : g.categoria)}${g.tipo === "ahorro" ? " · no cuenta como gasto" : (g.tipo || "gasto") === "gasto" ? ` · ${paraDe(g) === "hogar" ? "🏠" : "👤"}` : ""}${g.tarjeta ? ` · •${esc(g.tarjeta)}` : ""}</small></span><b class="${g.tipo === "ingreso" ? "pos" : ""}">${g.tipo === "ingreso" ? "+" : ""}${money(g.monto, g.moneda || cur)}</b></div>`).join("")}</div>` : ""}
     <div class="actions"><button class="btn" data-act="g-reglas">🧠 Reglas aprendidas (${S.reglas.length})</button></div>
-    <p class="hint">🔒 Tus gastos son solo tuyos: nadie más de la familia los ve.<br>Tip: en el SMS del banco toca Compartir → Finanzas.</p>`;
+    <p class="hint">🔒 Tus gastos son solo tuyos: nadie más de la familia los ve.<br>Tip: en el SMS del banco toca Compartir → Finanzas.</p></div>`;
 }
 const segGM = (on) => `<div class="seg2"><a href="#/gastos" class="${on === "gastos" ? "on" : ""}">💳 Mis gastos</a><a href="#/metas" class="${on === "metas" ? "on" : ""}">🎯 Metas de ahorro</a></div>`;
 
@@ -1735,6 +1747,7 @@ document.addEventListener("click", async (e) => {
     case "gcat": gastoCat = d.c || null; render(); return window.scrollTo(0, 0);
     case "gpara": gastoPara = d.p || null; return render();
     case "gvista": gastoVista = d.v; return render();
+    case "gbus": gastoBuscar = d.q; render(); return window.scrollTo(0, 0);
     case "ganio": gastoAnio = +d.a; return render();
     case "rev-col": await store.updAt(["users", S.me.email, "gastos"], d.id, { revisar: null, categoria: "Educación", tipo: "gasto", para: "hogar", comercio: `Colegio (pago tarjeta •${CFG.tarjetaColegio || "4274"})` }); return toast("Registrado en Educación 🎓");
     case "rev-mia": await store.delAt(["users", S.me.email, "gastos"], d.id); return toast("Listo: no se cuenta doble");
@@ -1784,6 +1797,13 @@ document.addEventListener("change", (e) => {
   if (e.target.matches("[data-scan]") && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ""; scanReceipt(f); }
   if (e.target.matches("[data-gmes]") && e.target.value) { gastoMes = e.target.value; render(); }
   if (e.target.matches("[data-extracto]") && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ""; leerExtracto(f); }
+});
+document.addEventListener("input", (e) => {
+  if (!e.target.matches("[data-gbuscar]")) return;
+  gastoBuscar = e.target.value;
+  const r = document.getElementById("gres"), m = document.getElementById("gmain");
+  if (r) r.innerHTML = resultadosBusqueda(gastoBuscar);
+  if (m) m.hidden = !!gastoBuscar.trim();
 });
 document.addEventListener("submit", async (e) => {
   if (e.target.dataset.form !== "login") return;
