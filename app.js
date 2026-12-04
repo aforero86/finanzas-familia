@@ -2,7 +2,7 @@ import { createStore, ledgerId, buildRules, CATEGORIAS } from "./store.js";
 
 const CFG = window.APP_CONFIG;
 const L = window.Logic;
-const APP_VERSION = "1.12.0";
+const APP_VERSION = "1.13.0";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -463,7 +463,7 @@ function resultadosBusqueda(q) {
   const n = t.replace(/[.$\s]/g, ""), esNum = /^\d{3,}$/.test(n);
   const r = S.gastos.filter((g) => esNum ? String(Math.round(g.monto)).includes(n) : normTxt(`${g.comercio} ${g.categoria} ${g.nota || ""} ${g.tarjeta || ""}`).includes(t)).sort((a, z) => z.fecha.localeCompare(a.fecha));
   const tot = L.round(r.filter((g) => (g.tipo || "gasto") === "gasto").reduce((a, g) => a + g.monto, 0));
-  return r.length ? `<div class="card list"><small class="muted pad-s">${r.length} resultado(s)${tot ? ` · gastos ${money(tot, cur)}` : ""} · toca uno para editarlo</small>${r.slice(0, 100).map((g) => `<div class="li tap" data-act="gasto" data-id="${g.id}"><span class="ic">${g.tipo === "ingreso" ? "💰" : CAT_G[g.categoria] || "🧾"}</span><span class="grow"><b>${esc(g.comercio)}</b><small class="muted">${fdate(g.fecha)} · ${esc(g.categoria || "")}${(g.tipo || "gasto") === "gasto" ? ` · ${paraDe(g) === "hogar" ? "🏠" : "👤"}` : ""}${g.tarjeta ? ` · •${esc(g.tarjeta)}` : ""}</small></span><b class="${g.tipo === "ingreso" ? "pos" : ""}">${g.tipo === "ingreso" ? "+" : ""}${money(g.monto, g.moneda || cur)}</b></div>`).join("")}</div>`
+  return r.length ? `<div class="card list"><small class="muted pad-s">${r.length} resultado(s)${tot ? ` · gastos ${money(tot, cur)}` : ""} · toca uno para editarlo</small>${r.slice(0, 100).map((g) => `<div class="li tap" data-act="gasto" data-id="${g.id}"><span class="ic">${g.tipo === "ingreso" ? "💰" : CAT_G[g.categoria] || "🧾"}</span><span class="grow"><b>${esc(g.comercio)}</b><small class="muted">${fdate(g.fecha)} · ${esc(g.categoria || "")}${(g.tipo || "gasto") === "gasto" ? ` · ${paraDe(g) === "hogar" ? "🏠" : "👤"}` : ""}${g.tarjeta ? ` · •${esc(g.tarjeta)}` : ""}</small>${g.nota ? `<small class="nota">📝 ${esc(g.nota)}</small>` : ""}</span><b class="${g.tipo === "ingreso" ? "pos" : ""}">${g.tipo === "ingreso" ? "+" : ""}${money(g.monto, g.moneda || cur)}</b></div>`).join("")}</div>`
     : `<div class="card li muted center">Nada con "${esc(q)}"</div>`;
 }
 const buscador = () => `<input class="buscar" type="search" data-gbuscar placeholder="🔎 Buscar gasto: comercio, categoría o valor" value="${esc(gastoBuscar)}"><div id="gres">${resultadosBusqueda(gastoBuscar)}</div>`;
@@ -556,7 +556,7 @@ function viewGastos() {
     <h3 class="sec">Dónde más gasto</h3>
     <div class="card list">${st.comercios.map((c) => `<div class="li tap" data-act="gbus" data-q="${esc(c.comercio)}"><span class="ic">${CAT_G[c.categoria] || "🧾"}</span><span class="grow"><b>${esc(c.comercio)}</b><small class="muted">${c.veces} ${c.veces === 1 ? "vez" : "veces"} · ${esc(c.categoria || "")}</small></span><b>${money(c.total, cur)}</b></div>`).join("")}</div>` :
     `<div class="card li muted center">Aún no hay gastos en ${mesNom(mes)}. Pega los SMS de Davivienda o carga un extracto 📩</div>`}
-    ${lista.length ? `<h3 class="sec">Movimientos (${lista.length})${gastoCat ? " · de mayor a menor" : ""}</h3><div class="card list">${lista.slice(0, 150).map((g) => `<div class="li tap" data-act="gasto" data-id="${g.id}"><span class="ic">${g.tipo === "ingreso" ? "💰" : CAT_G[g.categoria] || "🧾"}</span><span class="grow"><b>${esc(g.comercio)}</b><small class="muted">${fdate(g.fecha)} · ${esc(g.tipo === "ingreso" ? "Ingreso" : g.categoria)}${g.tipo === "ahorro" ? " · no cuenta como gasto" : (g.tipo || "gasto") === "gasto" ? ` · ${paraDe(g) === "hogar" ? "🏠" : "👤"}` : ""}${g.tarjeta ? ` · •${esc(g.tarjeta)}` : ""}</small></span><b class="${g.tipo === "ingreso" ? "pos" : ""}">${g.tipo === "ingreso" ? "+" : ""}${money(g.monto, g.moneda || cur)}</b></div>`).join("")}</div>` : ""}
+    ${lista.length ? `<h3 class="sec">Movimientos (${lista.length})${gastoCat ? " · de mayor a menor" : ""}</h3><div class="card list">${lista.slice(0, 150).map((g) => `<div class="li tap" data-act="gasto" data-id="${g.id}"><span class="ic">${g.tipo === "ingreso" ? "💰" : CAT_G[g.categoria] || "🧾"}</span><span class="grow"><b>${esc(g.comercio)}</b><small class="muted">${fdate(g.fecha)} · ${esc(g.tipo === "ingreso" ? "Ingreso" : g.categoria)}${g.tipo === "ahorro" ? " · no cuenta como gasto" : (g.tipo || "gasto") === "gasto" ? ` · ${paraDe(g) === "hogar" ? "🏠" : "👤"}` : ""}${g.tarjeta ? ` · •${esc(g.tarjeta)}` : ""}</small>${g.nota ? `<small class="nota">📝 ${esc(g.nota)}</small>` : ""}</span><b class="${g.tipo === "ingreso" ? "pos" : ""}">${g.tipo === "ingreso" ? "+" : ""}${money(g.monto, g.moneda || cur)}</b></div>`).join("")}</div>` : ""}
     <div class="actions"><button class="btn" data-act="g-reglas">🧠 Reglas aprendidas (${S.reglas.length})</button></div>
     <p class="hint">🔒 Tus gastos son solo tuyos: nadie más de la familia los ve.<br>Tip: en el SMS del banco toca Compartir → Finanzas.</p></div>`;
 }
@@ -663,12 +663,13 @@ function sheetGasto(id) {
     <div class="row2"><label>Valor${moneyInput("monto", g?.monto || "")}</label><label>Fecha<input name="fecha" type="date" value="${g?.fecha || today()}"></label></div>
     <label>Categoría<select name="categoria">${CATS.map((c) => `<option ${c === (g?.categoria || "Otros") ? "selected" : ""}>${c}</option>`).join("")}</select></label>
     <div class="seg"><label><input type="radio" name="para" value="hogar" ${(g ? paraDe(g) : "mio") === "hogar" ? "checked" : ""}><span>${PARA.hogar}</span></label><label><input type="radio" name="para" value="mio" ${(g ? paraDe(g) : "mio") === "mio" ? "checked" : ""}><span>${PARA.mio}</span></label></div>
+    <label>📝 Nota <small class="muted" style="display:inline">(opcional)</small><textarea name="nota" rows="2" maxlength="300" placeholder="Ej: regalo cumpleaños de mi mamá, lo devuelve Johana…">${esc(g?.nota || "")}</textarea></label>
     ${g ? `<label class="chkline"><input type="checkbox" name="siempre" checked> Recordar categoría y Mío/Hogar para "${esc(L.claveComercio(g.comercio) || g.comercio)}" y aplicarla a los anteriores</label>` : ""}
     ${g?.texto ? `<p class="muted small">SMS: ${esc(g.texto)}</p>` : ""}
     <button class="btn primary block">Guardar</button>${g ? `<button type="button" class="btn danger block" id="delG">Eliminar</button>` : ""}</form>`,
     async (v) => {
       const monto = L.round(num(v.monto)); if (monto <= 0) throw new Error("Valor inválido");
-      const data = { comercio: v.comercio.trim(), monto, fecha: v.fecha || today(), categoria: v.categoria, moneda: g?.moneda || CFG.currencies[0], para: v.para };
+      const data = { comercio: v.comercio.trim(), monto, fecha: v.fecha || today(), categoria: v.categoria, moneda: g?.moneda || CFG.currencies[0], para: v.para, nota: (v.nota || "").trim() };
       data.tipo = tipoDe({ tipo: v.tipo, categoria: v.categoria });
       const path = ["users", S.me.email, "gastos"];
       if (!g) { await store.addAt(path, { ...data, origen: "manual" }); toast("Gasto guardado"); return; }

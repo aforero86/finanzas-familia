@@ -340,3 +340,5 @@ body[data-tema="milan"] .crest{background:radial-gradient(circle at 30% 25%,#3a3
 body[data-tema="milan"] .tb{color:#1a1a1a}
 body[data-tema="milan"] .av{background:#efebe4}
 body[data-tema="milan"] .bank-top{background:radial-gradient(120% 120% at 90% 0%,color-mix(in srgb,var(--kc) 55%,#1a1a1a) 0%,#1a1a1a 60%,#0a0a0a 100%)}
+
+.nota{color:var(--ink);opacity:.75;font-style:italic;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
